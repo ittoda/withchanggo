@@ -58,7 +58,7 @@ const isAdmin = (u) => !!u && ADMINS.indexOf(String(u.name || '').toLowerCase())
 // KYC 확인 = 메인넷 지갑이 블록체인에 실제로 있는지 (KYC·메인넷 이전을 마쳐야 지갑이 생겨요)
 async function walletExists(w) {
   if (MEM) return !w.startsWith('GNO'); // 로컬 테스트: GNO로 시작하는 지갑만 미인증
-  const r = await httpsJSON({ host: HORIZON, path: '/accounts/' + w }); return r.code === 200;
+  const r = await httpsJSON({ host: 'api.mainnet.minepi.com', path: '/accounts/' + w }); return r.code === 200; // KYC는 항상 메인넷 기준 (테스트넷 서비스에서도)
 }
 
 // ---------- 시세 (원화/Pi) ----------
