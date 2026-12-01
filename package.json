@@ -1,0 +1,10 @@
+{
+  "name": "withchanggo",
+  "version": "1.0.0",
+  "description": "위뜨창고 · 함께 맡기고, 사고팔고, 나누는 Pi 안심 창고 장터",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED",
+  "private": true
+}

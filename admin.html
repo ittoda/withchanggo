@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>위뜨창고 관리자</title>
+<script src="https://sdk.minepi.com/pi-sdk.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:720px;font-family:'Noto Sans KR',sans-serif;color:#111;background:#f2f2f2;padding:16px}
+h1{font-size:20px;margin:4px 0 14px}h2{font-size:16px;margin:22px 0 8px}
+.c{background:#fff;border-radius:14px;padding:14px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px}
+.r{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+button{font-family:inherit;border:0;border-radius:9px;padding:9px 12px;font-weight:700;background:#111;color:#fff;cursor:pointer}
+button.g{background:#e5e5e5;color:#111}button.ok{background:#1e7a4f}button.no{background:#b42318}
+input,textarea{font-family:inherit;font-size:14px;border:1px solid #ccc;border-radius:8px;padding:8px 10px;width:100%}
+.m{color:#666;font-size:13px}.b{font-size:12px;font-weight:800;padding:2px 8px;border-radius:6px;background:#111;color:#fff}
+img{max-width:100%;border-radius:8px}.ph{width:70px;height:70px;object-fit:cover}
+.empty{color:#888;font-size:14px;padding:6px 2px}
+</style>
+</head>
+<body>
+<h1>위뜨창고 관리자</h1>
+<div id="a"><button id="lg">Pi로 로그인</button></div>
+<script>
+var T='',PH={};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function api(n,d){d=d||{};d.token=T;return fetch('/api/'+n,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(function(r){return r.json()}).then(function(j){if(j.ok===false&&j.msg)alert(j.msg);return j})}
+function day(t){return t?new Date(t+9*3600e3).toISOString().slice(0,16).replace('T',' '):''}
+document.getElementById('lg').onclick=function(){try{Pi.init({version:'2.0'})}catch(e){}Pi.authenticate(['username'],function(){}).then(function(a){T=a.accessToken;load()}).catch(function(){alert('Pi 브라우저에서 열어 주세요.')})};
+var SF={pending:'신청',ok:'승인',no:'반려'},SS={requested:'보관 신청(도착 전)',arrived:'도착·검수 중',quoted:'견적 보냄',stored:'입고 완료',sold:'판매 완료',return:'반송 요청',returned:'반송 완료'},OS={paid:'입금 확인됨',packing:'포장 중',shipped:'발송됨',delivered:'도착',done:'거래 완료'};
+function load(){api('adminOverview').then(function(r){if(!r.ok){document.getElementById('a').innerHTML='<p>관리자만 볼 수 있어요. Render에 ADMIN_USERS 를 내 Pi 아이디로 넣어 주세요.</p>';return}
+ var h='<p class="m">창고 주소(구매자·판매자에게 보이는 주소): '+esc(r.warehouse)+'</p>';
+ h+='<h2>📦 세이프티 발송할 주문 ('+r.ships.filter(function(o){return o.state!=='done'}).length+')</h2>'+(r.ships.length?r.ships.map(function(o){return'<div class="c"><div class="r"><span class="b">'+OS[o.state]+'</span><b>'+esc(o.title)+'</b></div><span class="m">구매자 '+esc(o.buyerName)+' · '+o.pi+' π · '+day(o.at)+(o.tracking?' · 송장 '+esc(o.tracking):'')+'</span><span class="m">거래번호 '+esc(o.tx)+'</span>'
+  +(o.state==='done'?'':'<div class="r"><button class="g" onclick="ship(\''+o.id+'\',\'packing\')">포장 중</button><button onclick="ship(\''+o.id+'\',\'shipped\')">발송 + 송장 입력</button><button class="g" onclick="ship(\''+o.id+'\',\'delivered\')">도착 처리</button></div>')+'</div>'}).join(''):'<div class="empty">없어요</div>');
+ h+='<h2>🏬 위뜨세이프티 보관</h2>'+(r.safes.length?r.safes.map(function(s){return'<div class="c"><div class="r"><span class="b">'+(SS[s.status]||s.status)+'</span><b>'+esc(s.title)+'</b></div><span class="m">판매자 '+esc(s.owner)+' · '+day(s.at)+' · 신청번호 '+esc(s.id)+'</span>'+(s.desc?'<span class="m">'+esc(s.desc)+'</span>':'')
+  +(s.status==='requested'?'<div class="r"><button onclick="sf(\''+s.id+'\',\'arrived\')">도착했어요 (검수 시작)</button></div>':'')
+  +(s.status==='arrived'?'<div class="c" style="background:#f7f7f7"><b>검수 결과·견적 보내기</b><input id="g_'+s.id+'" placeholder="검수 결과 (예: A급 · 정상 작동)"><input id="p_'+s.id+'" placeholder="추천 판매가 (예: 50,000원)"><input id="f_'+s.id+'" placeholder="비용 (예: 보관 30일 무료 · 포장·발송비 4,000원)"><textarea id="n_'+s.id+'" rows="2" placeholder="메모"></textarea><input type="file" accept="image/*" multiple onchange="pics(\''+s.id+'\',this)"><span class="m" id="pc_'+s.id+'">검수 사진 0장</span><button onclick="quote(\''+s.id+'\')">견적 보내기</button></div><div class="r"><button class="no" onclick="sf(\''+s.id+'\',\'returned\')">반송 완료로 처리</button></div>':'')
+  +(s.status==='return'?'<div class="r"><button onclick="sf(\''+s.id+'\',\'returned\')">반송 완료로 처리</button></div>':'')+'</div>'}).join(''):'<div class="empty">없어요</div>');
+ h+='<h2>🧾 입점 신청</h2>'+(r.merchants.length?r.merchants.map(function(m){return'<div class="c"><div class="r"><span class="b">'+SF[m.status]+'</span><b>'+esc(m.shopName)+'</b></div><span class="m">대표 '+esc(m.ceo)+' · '+esc(m.tel)+' · Pi '+esc(m.name)+'<br>사업자번호 '+esc(m.bizNo)+' · 통신판매업 '+esc(m.saleNo)+'<br>'+esc(m.addr)+'</span><div id="d_'+m.uid+'"></div>'
+  +'<div class="r"><button class="g" onclick="docs(\''+m.uid+'\')">서류 보기</button>'+(m.status==='pending'?'<button class="ok" onclick="mer(\''+m.uid+'\',1)">승인</button><button class="no" onclick="mer(\''+m.uid+'\',0)">반려</button>':'')+'</div></div>'}).join(''):'<div class="empty">없어요</div>');
+ h+='<h2>🚨 신고</h2>'+(r.reports.length?r.reports.map(function(x){return'<div class="c"><span class="m">'+day(x.at)+' · 글 '+esc(x.id)+'</span>'+esc(x.why)+'</div>'}).join(''):'<div class="empty">없어요</div>');
+ h+='<p class="m" style="margin-top:20px">위뜨상품은 앱에서 글쓰기 → "위뜨상품"으로 올려요.</p>';
+ document.getElementById('a').innerHTML=h})}
+function sf(id,a){api('adminSafe',{sid:id,action:a}).then(function(r){if(r.ok)load()})}
+function pics(id,el){PH[id]=[];var fs=[].slice.call(el.files).slice(0,3),n=fs.length;fs.forEach(function(f){var rd=new FileReader();rd.onload=function(){var im=new Image();im.onload=function(){var s=Math.min(1,900/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);PH[id].push(c.toDataURL('image/jpeg',.7));document.getElementById('pc_'+id).textContent='검수 사진 '+PH[id].length+'장'};im.src=rd.result};rd.readAsDataURL(f)})}
+function quote(id){var g=function(k){return document.getElementById(k+'_'+id).value.trim()};if(!g('g')||!g('p')||!g('f')){alert('검수 결과, 판매가, 비용을 적어 주세요.');return}api('adminSafe',{sid:id,action:'quote',grade:g('g'),price:g('p'),fee:g('f'),note:g('n'),photos:PH[id]||[]}).then(function(r){if(r.ok)load()})}
+function ship(id,st){var t='';if(st==='shipped'){t=prompt('택배사와 송장번호 (예: CJ대한통운 1234-5678-9012)');if(!t)return}api('adminShip',{oid:id,state:st,tracking:t}).then(function(r){if(r.ok)load()})}
+function mer(uid,ok){var note=ok?'':prompt('반려 이유 (신청자에게 보여요)')||'';api('adminMerchant',{uid:uid,ok:ok?1:0,note:note}).then(function(r){if(r.ok)load()})}
+function docs(uid){api('adminDocs',{uid:uid}).then(function(r){document.getElementById('d_'+uid).innerHTML=(r.docs||[]).map(function(d){return'<img src="'+esc(d)+'">'}).join('')})}
+</script>
+</body>
+</html>
