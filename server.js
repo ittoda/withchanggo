@@ -97,24 +97,25 @@ const stIncr = (k) => { redis(['INCR', P + 'st:' + k + ':' + kstDay()]).catch(()
 
 // ---------- 글 ----------
 const CATS = ['wit', 'shop', 'used', 'free'];
+const KINDS = ['디지털기기', '가전', '가구·인테리어', '생활·주방', '의류', '잡화·뷰티', '스포츠·레저', '유아동', '도서·취미', '반려동물', '식물', '기타'];
 const STATUS = ['판매중', '예약중', '거래완료', '나눔중', '나눔완료'];
 function pubItem(it, full) {
   if (!it) return null;
-  const o = { id: it.id, cat: it.cat, title: it.title, area: it.area, mode: it.mode, price: it.price, methods: it.methods, status: it.status, thumb: it.thumb, at: it.at, seller: it.sellerName, shop: it.shop || null, safe: !!it.safe };
+  const o = { id: it.id, cat: it.cat, kind: it.kind || '기타', title: it.title, area: it.area, mode: it.mode, price: it.price, methods: it.methods, status: it.status, thumb: it.thumb, at: it.at, seller: it.sellerName, shop: it.shop || null, safe: !!it.safe };
   if (full) { o.desc = it.desc; o.uid = it.uid }
   return o;
 }
 async function listIds(key, start, n) { return await redis(['ZREVRANGE', key, String(start), String(start + n - 1)]) || [] }
 
 // ---------- 정적 파일 ----------
-const FILES = { '/': 'index.html', '/index.html': 'index.html', '/terms': 'terms.html', '/terms.html': 'terms.html', '/privacy': 'privacy.html', '/privacy.html': 'privacy.html', '/admin': 'admin.html' };
+const FILES = { '/logo.png': 'logo.png', '/logo-mark.png': 'logo-mark.png', '/': 'index.html', '/index.html': 'index.html', '/terms': 'terms.html', '/terms.html': 'terms.html', '/privacy': 'privacy.html', '/privacy.html': 'privacy.html', '/admin': 'admin.html' };
 const GZ = new Map();
 function sendFile(req, res, f) {
   let buf; try { buf = fs.readFileSync(path.join(__dirname, f)) } catch (e) { res.writeHead(404); return res.end('Not found') }
   const tag = '"' + crypto.createHash('md5').update(buf).digest('base64').slice(0, 20) + '"';
-  const h = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ETag: tag, Vary: 'Accept-Encoding' };
+  const h = { 'Content-Type': /\.png$/.test(f) ? 'image/png' : 'text/html; charset=utf-8', 'Cache-Control': /\.png$/.test(f) ? 'public, max-age=86400' : 'no-cache', ETag: tag, Vary: 'Accept-Encoding' };
   if (req.headers['if-none-match'] === tag) { res.writeHead(304, h); return res.end() }
-  if (/gzip/.test(req.headers['accept-encoding'] || '')) { let z = GZ.get(tag); if (!z) { z = zlib.gzipSync(buf); GZ.set(tag, z) } h['Content-Encoding'] = 'gzip'; res.writeHead(200, h); return res.end(z) }
+  if (!/\.png$/.test(f) && /gzip/.test(req.headers['accept-encoding'] || '')) { let z = GZ.get(tag); if (!z) { z = zlib.gzipSync(buf); GZ.set(tag, z) } h['Content-Encoding'] = 'gzip'; res.writeHead(200, h); return res.end(z) }
   res.writeHead(200, h); res.end(buf);
 }
 
@@ -137,12 +138,19 @@ async function needKyc(me) { const u = await user(me.uid); if (!u || !u.kyc) thr
 
 API.list = async (q) => {
   const cat = CATS.indexOf(q.cat) >= 0 ? q.cat : 'used'; const start = Math.max(0, Number(q.start) || 0);
-  const ids = await listIds(P + 'idx:' + cat, start, 30);
+  const s = txt(q.q, 40).toLowerCase(), kind = KINDS.indexOf(q.kind) >= 0 ? q.kind : '';
+  if (!s && !kind) {
+    const ids = await listIds(P + 'idx:' + cat, start, 30);
+    const items = (await mgetJ(ids.map(i => P + 'l:' + i))).filter(Boolean);
+    return { ok: true, items: items.map(it => pubItem(it)), more: ids.length === 30 };
+  }
+  // 검색·카테고리: 최근 300개 안에서 제목·설명·판매자·동네·상호·카테고리까지 찾기
+  const ids = await listIds(P + 'idx:' + cat, 0, 300);
   let items = (await mgetJ(ids.map(i => P + 'l:' + i))).filter(Boolean);
-  const s = txt(q.q, 40).toLowerCase(); if (s) items = items.filter(it => (it.title + ' ' + it.area + ' ' + (it.shop && it.shop.name || '')).toLowerCase().indexOf(s) >= 0);
-  return { ok: true, items: items.map(it => pubItem(it)), more: ids.length === 30 };
+  if (kind) items = items.filter(it => it.kind === kind);
+  if (s) { const words = s.split(/\s+/).filter(Boolean); items = items.filter(it => { const hay = [it.title, it.desc, it.sellerName, it.area, it.shop && it.shop.name, it.kind].join(' ').toLowerCase(); return words.every(w => hay.indexOf(w) >= 0) }) }
+  return { ok: true, items: items.slice(start, start + 30).map(it => pubItem(it)), more: items.length > start + 30 };
 };
-
 API.item = async (q, me) => {
   const it = await getJ(P + 'l:' + txt(q.id, 20), null); if (!it) return { ok: false, msg: '글을 찾을 수 없어요.' };
   const photos = await getJ(P + 'ph:' + it.id, []); const s = await user(it.uid) || {};
@@ -160,7 +168,7 @@ API.post = async (q, me) => {
   const old = d.id ? await getJ(P + 'l:' + txt(d.id, 20), null) : null; if (old && old.uid !== me.uid) throw { code: 403, msg: '내 글만 고칠 수 있어요.' };
   const free = cat === 'free';
   const it = Object.assign(old || { id: rid(5), uid: me.uid, at: now() }, {
-    cat, shop, sellerName: u.name, title: txt(d.title, 60), desc: txtML(d.desc, 2000), area: txt(d.area, 30),
+    cat, shop, sellerName: u.name, kind: KINDS.indexOf(d.kind) >= 0 ? d.kind : '기타', title: txt(d.title, 60), desc: txtML(d.desc, 2000), area: txt(d.area, 30),
     mode: free ? 'free' : (d.mode === 'pi' ? 'pi' : 'krw'), price: free ? 0 : Math.max(0, Math.round(Number(d.price) * 100) / 100 || 0),
     methods: ['direct', 'parcel', 'safe'].filter(m => (d.methods || []).indexOf(m) >= 0), wallet: u.wallet
   });
