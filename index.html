@@ -151,7 +151,7 @@ V.home=function(){
  var intro={wit:'위뜨창고가 직접 골라 파는 전용 상품이에요. 창고에서 바로 발송해요.',shop:'사업자 확인을 마친 입점 상인들의 상품이에요.',used:'이웃끼리 Pi로 사고팔아요. 위뜨창고는 연결만 해요.',free:'필요한 이웃에게 무료로 나눠요.'}[S.tab];
  $app.innerHTML='<div style="position:sticky;top:0;z-index:5;background:#fff"><div class="between" style="padding:14px 16px 6px 20px"><span class="row" style="gap:8px"><img src="/logo-mark.png" alt="" style="width:36px;height:36px;border-radius:9px"><b style="font-size:21px">위뜨창고</b></span>'
  +'<span class="row" style="gap:0"><button class="ib" aria-label="검색" onclick="srch()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>'
- +(S.me?'':'<button class="btn sm" onclick="S.view=\'login\';render()">로그인</button>')+(S.me&&S.me.admin?'<a href="/admin" class="btn sm" style="background:#1e7a4f;margin-left:4px;text-decoration:none">👑 관리자</a>':'')+'</span></div>'
+ +(S.me?'':'<button class="btn sm" onclick="S.view=\'login\';render()">로그인</button>')+(S.me&&S.me.admin?'<a href="/admin" class="btn sm" style="background:#E8590C;margin-left:4px;text-decoration:none">👑 관리자</a>':'')+'</span></div>'
  +'<div id="sbar" class="row'+(S.q?'':' hide')+'" style="padding:4px 16px 10px"><input id="sq" value="'+esc(S.q)+'" placeholder="제목, 설명, 판매자, 동네로 찾기" onkeydown="if(event.key===\'Enter\')doSearch()"><button class="btn sm" style="flex-shrink:0;white-space:nowrap" onclick="doSearch()">찾기</button></div>'+'<div class="tabs">'+['wit','shop','used','free'].map(function(c){return'<button class="'+(S.tab===c?'on':'')+'" onclick="S.tab=\''+c+'\';render()">'+CATN[c]+'</button>'}).join('')+'</div>'
  +'<div class="chips">'+['전체'].concat(KINDS).map(function(k){var on=(k==='전체'?!S.kind:S.kind===k);return'<button class="'+(on?'on':'')+'" onclick="S.kind=\''+(k==='전체'?'':k)+'\';render()">'+k+'</button>'}).join('')+'</div>'+'<div class="s13 muted" style="padding:10px 20px;background:#f7f7f7;border-bottom:1px solid #eee">'+(S.q?'검색: <b>'+esc(S.q)+'</b> <button class="btn sm gray" style="padding:3px 8px;font-size:12px" onclick="S.q=\'\';render()">지우기</button>':intro)+'</div></div>'
  +'<div id="list"><div class="pad muted">불러오는 중…</div></div>'+BIZ+'<div class="bottom-space"></div>'
@@ -294,7 +294,7 @@ V.my=function(){
  $app.innerHTML='<div class="top" style="padding-left:20px"><h1>내 거래</h1></div><div id="ord"></div><div id="mine"><div class="pad muted">불러오는 중…</div></div>'
  +'<div class="pad col"><button class="btn gray" onclick="go(\'safe\')">위뜨세이프티 보관판매 신청·현황</button>'
  +(S.me.merchant==='ok'?'<div class="soft s13">입점 상점: <b>'+esc(S.me.shopName)+'</b> (승인됨)</div>':'<button class="btn" style="display:flex;justify-content:space-between" onclick="go(\'merchant\')"><span>사업자이신가요? 입점해서 팔아보세요</span><span>입점 신청 →</span></button>')
- +(S.me.admin?'<a class="btn" style="background:#1e7a4f" href="/admin">관리자 화면 열기</a>':'')+'</div>'+BIZ+'<div class="bottom-space"></div>'+nav('my');
+ +(S.me.admin?'<a class="btn" style="background:#E8590C" href="/admin">👑 관리자 화면 열기</a>':'')+'</div>'+BIZ+'<div class="bottom-space"></div>'+nav('my');
  api('orders').then(function(r){var el=document.getElementById('ord');if(!el||!r.ok)return;var rows=[];
   (r.bought||[]).forEach(function(o){rows.push(orderRow(o,true))});(r.sold||[]).forEach(function(o){rows.push(orderRow(o,false))});
   el.innerHTML=rows.length?'<div class="pad" style="padding-bottom:0"><b>주문</b></div>'+rows.join(''):''});
