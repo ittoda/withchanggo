@@ -274,14 +274,14 @@ V.order=function(a){
  $app.innerHTML=topBar('구매 진행 상황')+'<div class="pad muted">불러오는 중…</div>';
  api('order',{oid:a.oid}).then(function(r){if(!r.ok){back();return}var o=r.order,buyer=r.mine==='buyer';
   var st=STEPS[o.method]||STEPS.direct,keys=st.map(function(x){return x[0]}),di=keys.indexOf(o.state);if(di<0)di=o.state==='delivered'?keys.indexOf('shipped'):0;if(o.state==='done')di=keys.length-1;var cur=Math.min(di,4);
-  var say=o.method==='safe'?['입금 확인 완료! 정성껏 포장할게요.','포장하고 있어요. 곧 보내드려요!','발송했어요! 송장번호로 배송을 확인해 보세요.','물건이 잘 도착했나요? 이상 없으면 구매 확정을 눌러 주세요.','거래 완료! 위뜨창고와 함께해 주셔서 고마워요.'][Math.min(cur,4)]:'';
+  var say=o.method==='safe'?['결제 확인 완료! 정성껏 포장할게요.','포장하고 있어요. 곧 보내드려요!','발송했어요! 송장번호로 배송을 확인해 보세요.','물건이 잘 도착했나요? 이상 없으면 구매 확정을 눌러 주세요.','거래 완료! 위뜨창고와 함께해 주셔서 고마워요.'][Math.min(cur,4)]:'';
   var steps=st.map(function(x,i){var done=i<=di,now=i===di+1;return'<div class="step"><div class="col" style="align-items:center;gap:0"><div class="dot '+(done?'done':now?'now':'')+'">'+(done?'✓':i+1)+'</div>'+(i<st.length-1?'<div class="line '+(done?'done':'')+'"></div>':'')+'</div><div class="col" style="gap:2px;padding-bottom:14px"><span style="font-weight:'+(now?800:done?700:500)+';'+(done||now?'':'color:#9a9a9a')+'">'+x[1]+'</span><span class="small muted">'+(x[0]==='shipped'&&o.tracking?'송장: '+esc(o.tracking):x[2])+'</span>'+(x[0]==='shipped'&&o.tracking?'<a class="btn sm gray" style="align-self:flex-start;margin-top:4px;text-decoration:none" target="_blank" href="'+trackUrl(o.tracking)+'">🚚 배송 조회</a>':'')+'</div></div>'}).join('');
   var act='';
   if(o.payTo==='app'&&!buyer){var stl=o.settle||{};act+='<div class="soft s13" style="line-height:1.7"><b>판매 대금 정산</b><br>'+(stl.status==='done'?'✅ 정산 완료 '+(stl.amount?piFmt(stl.amount):'')+(stl.note?' · '+esc(stl.note):''):o.state==='done'?'⏳ 구매 확정됐어요. 위뜨창고가 곧 정산해 드려요.':'구매자가 구매 확정하면 위뜨창고가 판매자 지갑으로 정산해요.')+'</div>'}
   if(buyer&&o.state!=='done'&&(o.state==='shipped'||o.state==='delivered'))act+='<button class="btn" onclick="confirmO(\''+esc(o.id)+'\')">구매 확정하기</button>';
   if(!buyer&&o.method==='parcel'&&o.state==='paid')act='<button class="btn" onclick="parcel(\''+esc(o.id)+'\')">송장번호 입력</button>';
   $app.innerHTML=topBar('구매 진행 상황')
-  +(a.justPaid?'<div class="safe-note" style="margin:14px 20px 0">'+IC.shield()+'<span><b>입금이 확인됐어요!</b> '+piFmt(o.pi)+' · 거래번호 '+esc(o.tx.slice(0,6))+'…</span></div>':'')
+  +(a.justPaid?'<div class="safe-note" style="margin:14px 20px 0">'+IC.shield()+'<span><b>'+(o.payTo==='app'?'결제가 확인됐어요!':'입금이 확인됐어요!')+'</b> '+piFmt(o.pi)+' · 거래번호 '+esc(o.tx.slice(0,6))+'…</span></div>':'')
   +'<div class="row" style="padding:14px 20px;border-bottom:1px solid #eee">'+(o.thumb?'<img class="thumb" style="width:64px;height:64px" src="'+esc(o.thumb)+'">':'<div class="thumb" style="width:64px;height:64px"></div>')+'<div class="col" style="gap:2px"><span>'+esc(o.title)+'</span><b>'+piFmt(o.pi)+'</b><span class="badge '+(o.method==='safe'?'b-wit':'b-used')+'" style="align-self:flex-start">'+MN[o.method]+'</span></div></div>'
   +(say?'<div class="row pad" style="align-items:flex-start">'+IC.bot+'<div class="col" style="gap:4px"><b class="small" style="color:#1e7a4f">위뜨세이프티</b><div class="bubble you" style="max-width:none">'+say+'</div></div></div>':'')
   +'<div class="pad" style="padding-top:'+(say?'0':'16px')+'">'+steps+'</div><div class="pad col" style="padding-top:0">'+act+'<button class="btn gray" onclick="tabGo(\'my\')">내 거래</button></div>';
@@ -364,7 +364,7 @@ function orderRow(o,buyer){
  var act='';
  if(buyer&&o.method!=='direct'&&o.state!=='done'&&(o.state==='shipped'||o.state==='delivered'))act='<button class="btn sm" onclick="confirmO(\''+esc(o.id)+'\')">구매 확정</button>';
  if(!buyer&&o.method==='parcel'&&o.state==='paid')act='<button class="btn sm" onclick="parcel(\''+esc(o.id)+'\')">송장번호 입력</button>';
- return'<div class="row" style="padding:12px 20px;border-bottom:1px solid #eee"><div class="col" style="gap:2px;flex:1;cursor:pointer" onclick="go(\'order\',{oid:\''+esc(o.id)+'\'})"><span><span class="badge '+(buyer?'b-used':'b-free')+'">'+(buyer?'구매':'판매')+'</span> '+esc(o.title)+'</span><span class="s13 muted">'+piFmt(o.pi)+' · '+MN[o.method]+' · <b style="color:#111">'+OST[o.state]+'</b>'+(o.tracking?' · 송장 '+esc(o.tracking):'')+'</span></div>'+act+'</div>';
+ return'<div class="row" style="padding:12px 20px;border-bottom:1px solid #eee"><div class="col" style="gap:2px;flex:1;cursor:pointer" onclick="go(\'order\',{oid:\''+esc(o.id)+'\'})"><span><span class="badge '+(buyer?'b-used':'b-free')+'">'+(buyer?'구매':'판매')+'</span> '+esc(o.title)+'</span><span class="s13 muted">'+piFmt(o.pi)+' · '+MN[o.method]+' · <b style="color:#111">'+(o.payTo==='app'&&o.state==='paid'?'결제 확인됨':OST[o.state])+'</b>'+(o.tracking?' · 송장 '+esc(o.tracking):'')+'</span></div>'+act+'</div>';
 }
 function setSt(id,s){api('status',{id:id,status:s}).then(function(r){if(r.ok)render()})}
 function confirmO(id){if(confirm('물건을 잘 받으셨나요? 구매 확정하면 거래가 끝나요.'))api('confirm',{oid:id}).then(function(r){if(r.ok){toast('거래 완료! +10P');render()}})}

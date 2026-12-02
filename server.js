@@ -421,7 +421,10 @@ API.adminSettle = async (q, me) => {
 };
 API.adminShip = async (q, me) => {
   needAdmin(me); const o = await getJ(P + 'o:' + txt(q.oid, 20), null); if (!o || o.method !== 'safe') throw { code: 404, msg: '세이프티 주문이 아니에요.' };
-  if (q.state === 'packing') o.state = 'packing'; else if (q.state === 'shipped') { o.state = 'shipped'; o.tracking = txt(q.tracking, 60); o.shippedAt = now() } else if (q.state === 'delivered') o.state = 'delivered';
+  const ORD = ['paid', 'packing', 'shipped', 'delivered', 'done'], cur = ORD.indexOf(o.state);
+  if (q.state === 'shipped') { o.tracking = txt(q.tracking, 60); o.shippedAt = o.shippedAt || now(); if (cur < 2) o.state = 'shipped' } // 송장 수정도 여기서
+  else if (q.state === 'packing') { if (cur < 1) o.state = 'packing' }
+  else if (q.state === 'delivered') { if (cur < 3) o.state = 'delivered' }
   await setJ(P + 'o:' + o.id, o); return { ok: true };
 };
 
