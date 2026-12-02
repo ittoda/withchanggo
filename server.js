@@ -108,7 +108,7 @@ async function addPts(uid, n, why) { const p = await pts(uid); p.bal = Math.max(
 const stIncr = (k) => { redis(['INCR', P + 'st:' + k + ':' + kstDay()]).catch(() => {}); redis(['INCR', P + 'st:' + k + ':all']).catch(() => {}) };
 
 // ---------- 글 ----------
-const CATS = ['wit', 'shop', 'used', 'free'];
+const CATS = ['wit', 'safe', 'shop', 'used', 'free'];
 const KINDS = ['디지털기기', '가전', '가구·인테리어', '생활·주방', '의류', '잡화·뷰티', '스포츠·레저', '유아동', '도서·취미', '반려동물', '식물', '기타'];
 const STATUS = ['판매중', '예약중', '거래완료', '나눔중', '나눔완료'];
 function pubItem(it, full) {
@@ -177,32 +177,37 @@ API.post = async (q, me) => {
   if (cat === 'wit' && !isAdmin(me)) throw { code: 403, msg: '위뜨상품은 관리자만 올릴 수 있어요.' };
   let shop = null;
   if (cat === 'shop') { const m = await getJ(P + 'm:' + me.uid, null); if (!m || m.status !== 'ok') throw { code: 403, msg: '입점 승인된 사업자만 올릴 수 있어요.' }; shop = { name: m.shopName } }
-  const old = d.id ? await getJ(P + 'l:' + txt(d.id, 20), null) : null; if (old && old.uid !== me.uid) throw { code: 403, msg: '내 글만 고칠 수 있어요.' };
+  // 세이프티: 창고에 입고·검수된 물건을 관리자가 올려요 (판매자 = 맡긴 사람)
+  let sf = null, owner = null;
+  if (cat === 'safe') {
+    if (!isAdmin(me)) throw { code: 403, msg: '세이프티 상품은 위뜨창고가 검수 후 올려요.' };
+    sf = await getJ(P + 'sf:' + txt(d.safe, 20), null);
+    if (!sf || (sf.status !== 'stored' && !(sf.lid && d.id === sf.lid))) throw { code: 400, msg: '입고 완료된 보관 물건만 올릴 수 있어요.' };
+    owner = await user(sf.uid); if (!owner || !owner.wallet) throw { code: 400, msg: '판매자 지갑 정보가 없어요.' };
+  }
+  const old = d.id ? await getJ(P + 'l:' + txt(d.id, 20), null) : null; if (old && old.uid !== me.uid && !(old.cat === 'safe' && isAdmin(me))) throw { code: 403, msg: '내 글만 고칠 수 있어요.' };
   const free = cat === 'free';
-  const it = Object.assign(old || { id: rid(5), uid: me.uid, at: now() }, {
-    cat, shop, sellerName: u.name, kind: KINDS.indexOf(d.kind) >= 0 ? d.kind : '기타', title: txt(d.title, 60), desc: txtML(d.desc, 2000), area: txt(d.area, 30),
+  const it = Object.assign(old || { id: rid(5), uid: owner ? owner.uid : me.uid, at: now() }, {
+    cat, shop, sellerName: owner ? owner.name : u.name, kind: KINDS.indexOf(d.kind) >= 0 ? d.kind : '기타', title: txt(d.title, 60), desc: txtML(d.desc, 2000), area: txt(d.area, 30),
     mode: free ? 'free' : (d.mode === 'pi' ? 'pi' : 'krw'), price: free ? 0 : Math.max(0, Math.round(Number(d.price) * 100) / 100 || 0),
-    methods: ['direct', 'parcel', 'safe'].filter(m => (d.methods || []).indexOf(m) >= 0), wallet: u.wallet
+    methods: cat === 'safe' ? ['safe'] : ['direct', 'parcel'].filter(m => (d.methods || []).indexOf(m) >= 0), wallet: owner ? owner.wallet : u.wallet
   });
+  if (cat === 'safe') it.postedBy = me.uid;
   if (!it.title) throw { code: 400, msg: '제목을 적어 주세요.' };
   if (!free && !(it.price > 0)) throw { code: 400, msg: '가격을 적어 주세요.' };
   if (!it.methods.length) it.methods = ['direct'];
-  if (it.methods.indexOf('safe') >= 0) { // 위뜨세이프티: 창고에 입고된 내 물건을 골라야 해요
-    const sf = await getJ(P + 'sf:' + txt(d.safe, 20), null);
-    if (!sf || sf.uid !== me.uid || sf.status !== 'stored') throw { code: 400, msg: '위뜨세이프티는 창고에 입고된 물건만 고를 수 있어요.' };
-    it.safe = sf.id; sf.lid = it.id; await setJ(P + 'sf:' + sf.id, sf);
-  } else it.safe = '';
+  if (sf) { it.safe = sf.id; sf.lid = it.id; await setJ(P + 'sf:' + sf.id, sf) } else it.safe = '';
   if (!old) it.status = free ? '나눔중' : '판매중';
   const photos = (Array.isArray(d.photos) ? d.photos : []).filter(isImg).slice(0, 3);
   if (isImg(d.thumb) && d.thumb.length < 30000) it.thumb = d.thumb; else if (!old) it.thumb = '';
   await setJ(P + 'l:' + it.id, it);
   if (photos.length || !old) await setJ(P + 'ph:' + it.id, photos);
-  if (!old) { await redis(['ZADD', P + 'idx:' + cat, String(it.at), it.id]); await redis(['ZADD', P + 'my:' + me.uid, String(it.at), it.id]); stIncr('post') }
+  if (!old) { await redis(['ZADD', P + 'idx:' + cat, String(it.at), it.id]); await redis(['ZADD', P + 'my:' + it.uid, String(it.at), it.id]); stIncr('post') }
   return { ok: true, id: it.id };
 };
 
 API.status = async (q, me) => {
-  const it = await getJ(P + 'l:' + txt(q.id, 20), null); if (!it || it.uid !== me.uid) throw { code: 403, msg: '내 글만 바꿀 수 있어요.' };
+  const it = await getJ(P + 'l:' + txt(q.id, 20), null); if (!it || (it.uid !== me.uid && !(it.cat === 'safe' && isAdmin(me)))) throw { code: 403, msg: '내 글만 바꿀 수 있어요.' };
   if (STATUS.indexOf(q.status) < 0) throw { code: 400, msg: '상태가 올바르지 않아요.' };
   it.status = q.status; await setJ(P + 'l:' + it.id, it); return { ok: true };
 };
@@ -358,7 +363,7 @@ API.checkin = async (q, me) => {
 
 // 위뜨세이프티 (보관판매)
 API.safeApply = async (q, me) => {
-  await needKyc(me); const sf = { id: rid(5), uid: me.uid, title: txt(q.title, 60), desc: txtML(q.desc, 500), status: 'requested', at: now(), quote: null };
+  await needKyc(me); const sf = { id: rid(5), uid: me.uid, title: txt(q.title, 60), desc: txtML(q.desc, 500), wish: txt(q.wish, 40), tracking: txt(q.tracking, 60), status: 'requested', at: now(), quote: null };
   if (!sf.title) throw { code: 400, msg: '물건 이름을 적어 주세요.' };
   await setJ(P + 'sf:' + sf.id, sf); await redis(['ZADD', P + 'sfmy:' + me.uid, String(sf.at), sf.id]); await redis(['ZADD', P + 'sfall', String(sf.at), sf.id]);
   return { ok: true, id: sf.id, warehouse: WAREHOUSE };
