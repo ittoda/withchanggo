@@ -165,13 +165,22 @@ API.login = async (q, me) => {
   await setJ(P + 'u:' + me.uid, u); const code = refCode(me.uid); redis(['SET', P + 'ref:' + code, me.uid]).catch(() => {});
   redis(['SADD', P + 'st:login:' + kstDay(), me.uid]).catch(() => {});
   const m = await getJ(P + 'm:' + me.uid, null);
-  return { ok: true, uid: u.uid, name: u.name, wallet: u.wallet || '', kyc: !!u.kyc, admin: isAdmin(me), trades: u.trades || 0, merchant: m ? m.status : '', shopName: m && m.status === 'ok' ? m.shopName : '', pts: (await pts(me.uid)).bal || 0, warehouse: WAREHOUSE, grade: gradeOf(u), code, refGift, refBy: !!u.refBy, refCan: !u.refBy && now() - (u.joined || 0) < 7 * 864e5 };
+  return { ok: true, uid: u.uid, name: u.name, wallet: u.wallet || '', kyc: !!u.kyc, admin: isAdmin(me), trades: u.trades || 0, merchant: m ? m.status : '', shopName: m && m.status === 'ok' ? m.shopName : '', pts: (await pts(me.uid)).bal || 0, warehouse: WAREHOUSE, grade: gradeOf(u), code, refGift, refBy: !!u.refBy, refCan: !u.refBy && now() - (u.joined || 0) < 7 * 864e5, hasShip: !!u.ship, shipKrw: SHIP_KRW, shipPts: SHIP_PTS, nanumSafe: NANUM_SAFE };
 };
 async function needKyc(me) { const u = await user(me.uid); if (!u || !u.kyc) throw { code: 403, msg: 'KYC 인증(메인넷 지갑)이 확인된 분만 할 수 있어요.' }; return u }
 
 API.list = async (q) => {
   const cat = CATS.indexOf(q.cat) >= 0 ? q.cat : 'used'; const start = Math.max(0, Number(q.start) || 0);
-  const s = txt(q.q, 40).toLowerCase(), kind = KINDS.indexOf(q.kind) >= 0 ? q.kind : '';
+  const s = txt(q.q, 40).toLowerCase(), kind = KINDS.indexOf(q.kind) >= 0 ? q.kind : ''; let safeOnly = !!q.safe;
+  if (cat === 'used' || cat === 'safe' || safeOnly) { // 중고 탭 = 중고 + (예전) 세이프티 탭 글, 최신순으로 합치기
+    const keys = cat === 'used' ? ['used', 'safe'] : cat === 'safe' ? ['used', 'safe', 'shop'] : [cat]; if (cat === 'safe') safeOnly = true;
+    let ids = []; for (const k of keys) ids = ids.concat(await listIds(P + 'idx:' + k, 0, 300));
+    let items = (await mgetJ([...new Set(ids)].map(i => P + 'l:' + i))).filter(Boolean).sort((a, b) => b.at - a.at);
+    if (safeOnly) items = items.filter(it => it.safe);
+    if (kind) items = items.filter(it => it.kind === kind);
+    if (s) { const words = s.split(/\s+/).filter(Boolean); items = items.filter(it => { const hay = [it.title, it.desc, it.sellerName, it.area, it.shop && it.shop.name, it.kind].join(' ').toLowerCase(); return words.every(w => hay.indexOf(w) >= 0) }) }
+    return { ok: true, items: items.slice(start, start + 30).map(it => pubItem(it)), more: items.length > start + 30 };
+  }
   if (!s && !kind) {
     const ids = await listIds(P + 'idx:' + cat, start, 30);
     const items = (await mgetJ(ids.map(i => P + 'l:' + i))).filter(Boolean);
@@ -197,23 +206,25 @@ API.post = async (q, me) => {
   const cat = CATS.indexOf(d.cat) >= 0 ? d.cat : 'used';
   if (cat === 'wit' && !isAdmin(me)) throw { code: 403, msg: '위뜨상품은 관리자만 올릴 수 있어요.' };
   let shop = null;
-  if (cat === 'shop') { const m = await getJ(P + 'm:' + me.uid, null); if (!m || m.status !== 'ok') throw { code: 403, msg: '입점 승인된 사업자만 올릴 수 있어요.' }; shop = { name: m.shopName } }
+  const adminSafe = !!(d.safe && isAdmin(me) && (cat === 'safe' || cat === 'used' || cat === 'shop' || (cat === 'free' && NANUM_SAFE)));
+  if (cat === 'shop' && !adminSafe) { const m = await getJ(P + 'm:' + me.uid, null); if (!m || m.status !== 'ok') throw { code: 403, msg: '입점 승인된 사업자만 올릴 수 있어요.' }; shop = { name: m.shopName } }
   // 세이프티: 창고에 입고·검수된 물건을 관리자가 올려요 (판매자 = 맡긴 사람)
   let sf = null, owner = null;
-  if (cat === 'safe') {
+  if (cat === 'safe' || adminSafe) {
     if (!isAdmin(me)) throw { code: 403, msg: '세이프티 상품은 위뜨창고가 검수 후 올려요.' };
     sf = await getJ(P + 'sf:' + txt(d.safe, 20), null);
     if (!sf || (sf.status !== 'stored' && !(sf.lid && d.id === sf.lid))) throw { code: 400, msg: '입고 완료된 보관 물건만 올릴 수 있어요.' };
     owner = await user(sf.uid); if (!owner || !owner.wallet) throw { code: 400, msg: '판매자 지갑 정보가 없어요.' };
+    if (cat === 'shop') { const m = await getJ(P + 'm:' + sf.uid, null); if (!m || m.status !== 'ok') throw { code: 400, msg: '맡긴 분이 입점 승인된 사업자가 아니에요. 중고로 올려 주세요.' }; shop = { name: m.shopName } }
   }
-  const old = d.id ? await getJ(P + 'l:' + txt(d.id, 20), null) : null; if (old && old.uid !== me.uid && !(old.cat === 'safe' && isAdmin(me))) throw { code: 403, msg: '내 글만 고칠 수 있어요.' };
+  const old = d.id ? await getJ(P + 'l:' + txt(d.id, 20), null) : null; if (old && old.uid !== me.uid && !(old.safe && isAdmin(me))) throw { code: 403, msg: '내 글만 고칠 수 있어요.' };
   const free = cat === 'free';
   const it = Object.assign(old || { id: rid(5), uid: owner ? owner.uid : me.uid, at: now() }, {
     cat, shop, sellerName: owner ? owner.name : u.name, kind: KINDS.indexOf(d.kind) >= 0 ? d.kind : '기타', title: txt(d.title, 60), desc: txtML(d.desc, 2000), area: txt(d.area, 30),
     mode: free ? 'free' : (d.mode === 'pi' ? 'pi' : 'krw'), price: free ? 0 : Math.max(0, Math.round(Number(d.price) * 100) / 100 || 0),
-    methods: cat === 'safe' ? ['safe'] : ['direct', 'parcel'].filter(m => (d.methods || []).indexOf(m) >= 0), wallet: owner ? owner.wallet : u.wallet
+    methods: sf ? ['safe'] : ['direct', 'parcel'].filter(m => (d.methods || []).indexOf(m) >= 0), wallet: owner ? owner.wallet : u.wallet
   });
-  if (cat === 'safe') it.postedBy = me.uid;
+  if (sf) it.postedBy = me.uid;
   if (!it.title) throw { code: 400, msg: '제목을 적어 주세요.' };
   if (!free && !(it.price > 0)) throw { code: 400, msg: '가격을 적어 주세요.' };
   if (!it.methods.length) it.methods = ['direct'];
@@ -228,7 +239,7 @@ API.post = async (q, me) => {
 };
 
 API.status = async (q, me) => {
-  const it = await getJ(P + 'l:' + txt(q.id, 20), null); if (!it || (it.uid !== me.uid && !(it.cat === 'safe' && isAdmin(me)))) throw { code: 403, msg: '내 글만 바꿀 수 있어요.' };
+  const it = await getJ(P + 'l:' + txt(q.id, 20), null); if (!it || (it.uid !== me.uid && !(it.safe && isAdmin(me)))) throw { code: 403, msg: '내 글만 바꿀 수 있어요.' };
   if (STATUS.indexOf(q.status) < 0) throw { code: 400, msg: '상태가 올바르지 않아요.' };
   it.status = q.status; await setJ(P + 'l:' + it.id, it); return { ok: true };
 };
@@ -320,13 +331,57 @@ API.orderFor = async (q, me) => { // 이 글에 대한 내 주문
   const os = (await mgetJ(ids.map(i => P + 'o:' + i))).filter(Boolean);
   return { ok: true, order: os.find(o => o.lid === txt(q.id, 20)) || null };
 };
+// ---------- 배송지 (세이프티 구매·나눔 받기) : 관리자만 봐요 ----------
+const NANUM_SAFE = !!env('nanumsafe'); // 세이프티 나눔(본사가 대신 발송): 이벤트 때 켜요
+const SHIP_KRW = Number(env('nanumshipkrw')) || 4000, SHIP_PTS = Number(env('nanumshippts')) || 300;
+function cleanShip(d) { d = d || {}; const o = { name: txt(d.name, 20), tel: txt(d.tel, 20).replace(/[^0-9-]/g, ''), addr: txt(d.addr, 120), addr2: txt(d.addr2, 60), memo: txt(d.memo, 60) }; return o.name && /^0\d{1,2}-?\d{3,4}-?\d{4}$/.test(o.tel) && o.addr.length >= 6 ? o : null }
+API.shipGet = async (q, me) => { const u = await user(me.uid) || {}; return { ok: true, ship: u.ship || null } };
+API.shipSet = async (q, me) => { const sh = cleanShip(q.ship); if (!sh) throw { code: 400, msg: '받는 분 이름, 휴대폰 번호, 주소를 정확히 적어 주세요.' }; const u = await user(me.uid); if (!u) throw { code: 400, msg: '먼저 로그인해 주세요.' }; u.ship = sh; await setJ(P + 'u:' + me.uid, u); return { ok: true, ship: sh } };
+async function needShip(uid) { const u = await user(uid); if (!u || !u.ship) throw { code: 400, msg: '배송지를 먼저 적어 주세요.' }; return u.ship }
+async function nanumItem(lid, me) {
+  const it = await getJ(P + 'l:' + txt(lid, 20), null);
+  if (!it || it.cat !== 'free' || !it.safe) throw { code: 404, msg: '세이프티 나눔 물건이 아니에요.' };
+  if (it.uid === me.uid) throw { code: 400, msg: '내가 맡긴 나눔이에요.' };
+  if (it.status !== '나눔중' && !(it.status === '예약중' && it.resv === me.uid)) throw { code: 400, msg: '이미 다른 분이 신청했어요.' };
+  return it;
+}
+// 세이프티 나눔: 택배비 견적 (Pi로 낼 때 10분 고정)
+API.nanumQuote = async (q, me) => {
+  if (!NANUM_SAFE) throw { code: 400, msg: '세이프티 나눔은 이벤트 때 열려요.' }; await needKyc(me); const it = await nanumItem(q.id, me);
+  const old = await getJ(P + 'q:' + it.id + ':' + me.uid, null);
+  if (old && old.method === 'nanum' && now() < old.exp) return { ok: true, quote: { pi: old.pi, krw: SHIP_KRW, pts: SHIP_PTS, exp: old.exp, now: now() }, bal: (await pts(me.uid)).bal || 0 };
+  const rt = await rate(); if (!rt.krw) throw { code: 503, msg: '시세를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.' };
+  const qt = { lid: it.id, buyer: me.uid, seller: it.uid, pi: piOf(SHIP_KRW, rt.krw), krw: SHIP_KRW, rate: rt.krw, method: 'nanum', start: now(), exp: now() + QUOTE_MS };
+  await redis(['SET', P + 'q:' + it.id + ':' + me.uid, JSON.stringify(qt), 'PX', String(2 * 3600e3)]);
+  return { ok: true, quote: { pi: qt.pi, krw: SHIP_KRW, pts: SHIP_PTS, exp: qt.exp, now: now() }, bal: (await pts(me.uid)).bal || 0 };
+};
+async function makeShipOrder(it, buyer, extra) { // 세이프티 발송 주문 (구매·나눔 공통)
+  const bu = await user(buyer) || {};
+  const o = Object.assign({ id: rid(6), lid: it.id, title: it.title, thumb: it.thumb || '', buyer, seller: it.uid, sellerWallet: it.wallet || '', method: 'safe', safe: it.safe, state: 'paid', at: now(), tracking: '', ship: bu.ship || null }, extra);
+  await setJ(P + 'o:' + o.id, o); await redis(['ZADD', P + 'allo', String(o.at), o.id]);
+  await redis(['ZADD', P + 'ob:' + o.buyer, String(o.at), o.id]); if (o.seller) await redis(['ZADD', P + 'os:' + o.seller, String(o.at), o.id]);
+  await redis(['ZADD', P + 'ship', String(o.at), o.id]);
+  it.status = '예약중'; it.resv = buyer; await setJ(P + 'l:' + it.id, it);
+  await redis(['DEL', P + 'q:' + it.id + ':' + buyer]); stIncr('paid');
+  return o;
+}
+// 세이프티 나눔: 포인트로 택배비 내기
+API.nanumPoints = async (q, me) => {
+  if (!NANUM_SAFE) throw { code: 400, msg: '세이프티 나눔은 이벤트 때 열려요.' }; await needKyc(me); await needShip(me.uid); const it = await nanumItem(q.id, me);
+  const p = await pts(me.uid); if ((p.bal || 0) < SHIP_PTS) throw { code: 400, msg: '포인트가 모자라요. (' + SHIP_PTS + 'P 필요)' };
+  await addPts(me.uid, -SHIP_PTS, '나눔 택배비');
+  const o = await makeShipOrder(it, me.uid, { nanum: 1, payBy: 'pts', pts: SHIP_PTS, pi: 0, krw: SHIP_KRW, tx: '', payTo: 'pts', settle: { status: 'none' } });
+  return { ok: true, order: o };
+};
+
 API.payApprove = async (q, me) => {
   await needKyc(me); const pid = txt(q.paymentId, 100), lid = txt(q.id, 20);
   const p = await piApi('GET', '/payments/' + encodeURIComponent(pid));
   if (!p) throw { code: 503, msg: '결제 정보를 불러오지 못했어요. 잠시 후 다시 해 주세요.' };
   const qt = await getJ(P + 'q:' + lid + ':' + me.uid, null); const it = await getJ(P + 'l:' + lid, null);
-  const md = p.metadata || {};
-  if (p.user_uid !== me.uid || md.lid !== lid || md.kind !== 'safe' || !qt || qt.method !== 'safe' || !it || it.status !== '판매중' || Number(p.amount) + 1e-7 < qt.pi)
+  const md = p.metadata || {}; await needShip(me.uid);
+  const nanum = md.kind === 'nanum';
+  if (p.user_uid !== me.uid || md.lid !== lid || (md.kind !== 'safe' && !nanum) || !qt || qt.method !== (nanum ? 'nanum' : 'safe') || !it || it.status !== (nanum ? '나눔중' : '판매중') || (nanum && !(it.cat === 'free' && it.safe)) || Number(p.amount) + 1e-7 < qt.pi)
     throw { code: 400, msg: '결제 정보가 맞지 않아요. 다시 시도해 주세요.' };
   if (!(await piApi('POST', '/payments/' + encodeURIComponent(pid) + '/approve'))) throw { code: 503, msg: '결제 승인에 실패했어요.' };
   it.status = '예약중'; it.resv = me.uid; await setJ(P + 'l:' + it.id, it); // 결제 중 다른 사람이 못 사게
@@ -334,12 +389,13 @@ API.payApprove = async (q, me) => {
 };
 async function finishSafePay(pid, txid) {
   const p = await piApi('GET', '/payments/' + encodeURIComponent(pid)); if (!p) return null;
-  const md = p.metadata || {}; if (md.kind !== 'safe' || !md.lid) return null;
+  const md = p.metadata || {}; if ((md.kind !== 'safe' && md.kind !== 'nanum') || !md.lid) return null; const nanum = md.kind === 'nanum';
   if (!(p.status && p.status.developer_completed)) { const tx = txid || (p.transaction && p.transaction.txid); if (!tx) return null; if (!(await piApi('POST', '/payments/' + encodeURIComponent(pid) + '/complete', { txid: tx }))) return null }
   const exist = await redis(['GET', P + 'payo:' + pid]); if (exist) return await getJ(P + 'o:' + exist, null);
   const it = await getJ(P + 'l:' + md.lid, null); const qt = await getJ(P + 'q:' + md.lid + ':' + p.user_uid, null);
   const o = { id: rid(6), lid: md.lid, title: it ? it.title : '', thumb: it ? it.thumb : '', buyer: p.user_uid, seller: it ? it.uid : '', sellerWallet: it ? it.wallet : '', pi: Number(p.amount), krw: qt ? qt.krw : 0,
-    tx: (p.transaction && p.transaction.txid) || txid || '', payId: pid, payTo: 'app', method: 'safe', safe: it ? it.safe : '', state: 'paid', at: now(), tracking: '', settle: { status: 'wait' } };
+    tx: (p.transaction && p.transaction.txid) || txid || '', payId: pid, payTo: 'app', method: 'safe', safe: it ? it.safe : '', state: 'paid', at: now(), tracking: '', settle: { status: nanum ? 'none' : 'wait' }, ship: ((await user(p.user_uid)) || {}).ship || null };
+  if (nanum) { o.nanum = 1; o.payBy = 'pi' }
   if ((await redis(['SET', P + 'payo:' + pid, o.id, 'NX'])) !== 'OK') { const id2 = await redis(['GET', P + 'payo:' + pid]); return await getJ(P + 'o:' + id2, null) }
   await setJ(P + 'o:' + o.id, o); await redis(['ZADD', P + 'allo', String(o.at), o.id]);
   await redis(['ZADD', P + 'ob:' + o.buyer, String(o.at), o.id]); if (o.seller) await redis(['ZADD', P + 'os:' + o.seller, String(o.at), o.id]);
@@ -350,7 +406,7 @@ async function finishSafePay(pid, txid) {
 }
 API.payComplete = async (q, me) => { const o = await finishSafePay(txt(q.paymentId, 100), q.txid && txt(q.txid, 100)); if (!o) throw { code: 400, msg: '결제 완료 처리에 실패했어요. 잠시 후 다시 열어 주세요.' }; return { ok: true, order: o } };
 API.payIncomplete = async (q) => { const o = await finishSafePay(txt(q.paymentId, 100), q.txid && txt(q.txid, 100)); return { ok: !!o, order: o } };
-API.payCancel = async (q, me) => { const it = await getJ(P + 'l:' + txt(q.id, 20), null); if (it && it.status === '예약중' && it.resv === me.uid && !(await redis(['GET', P + 'payo:' + txt(q.paymentId, 100)]))) { it.status = '판매중'; it.resv = ''; await setJ(P + 'l:' + it.id, it) } return { ok: true } };
+API.payCancel = async (q, me) => { const it = await getJ(P + 'l:' + txt(q.id, 20), null); if (it && it.status === '예약중' && it.resv === me.uid && !(await redis(['GET', P + 'payo:' + txt(q.paymentId, 100)]))) { it.status = it.cat === 'free' ? '나눔중' : '판매중'; it.resv = ''; await setJ(P + 'l:' + it.id, it) } return { ok: true } };
 
 API.orders = async (q, me) => {
   const b = await redis(['ZREVRANGE', P + 'ob:' + me.uid, '0', '49']) || [], s = await redis(['ZREVRANGE', P + 'os:' + me.uid, '0', '49']) || [];
@@ -364,8 +420,8 @@ API.parcel = async (q, me) => { // 개인 택배: 판매자가 송장번호 입�
 API.confirm = async (q, me) => { // 구매 확정
   const o = await getJ(P + 'o:' + txt(q.oid, 20), null); if (!o || o.buyer !== me.uid) throw { code: 403, msg: '내 구매 건이 아니에요.' };
   if (o.state === 'done') return { ok: true };
-  o.state = 'done'; o.doneAt = now(); if (o.payTo === 'app') { o.settle = { status: 'todo' }; await redis(['ZADD', P + 'settle', String(now()), o.id]) } await setJ(P + 'o:' + o.id, o);
-  const it = await getJ(P + 'l:' + o.lid, null); if (it) { it.status = '거래완료'; await setJ(P + 'l:' + it.id, it) }
+  o.state = 'done'; o.doneAt = now(); if (o.payTo === 'app' && !o.nanum) { o.settle = { status: 'todo' }; await redis(['ZADD', P + 'settle', String(now()), o.id]) } await setJ(P + 'o:' + o.id, o);
+  const it = await getJ(P + 'l:' + o.lid, null); if (it) { it.status = o.nanum ? '나눔완료' : '거래완료'; await setJ(P + 'l:' + it.id, it) }
   if (o.safe) { const sf = await getJ(P + 'sf:' + o.safe, null); if (sf) { sf.status = 'sold'; await setJ(P + 'sf:' + sf.id, sf) } }
   await redis(['ZREM', P + 'ship', o.id]); await tradeDone(o); return { ok: true };
 };
@@ -384,7 +440,7 @@ API.checkin = async (q, me) => {
 
 // 위뜨세이프티 (보관판매)
 API.safeApply = async (q, me) => {
-  await needKyc(me); const sf = { id: rid(5), uid: me.uid, title: txt(q.title, 60), desc: txtML(q.desc, 500), wish: txt(q.wish, 40), tracking: txt(q.tracking, 60), status: 'requested', at: now(), quote: null };
+  await needKyc(me); const sf = { id: rid(5), uid: me.uid, title: txt(q.title, 60), desc: txtML(q.desc, 500), wish: txt(q.wish, 40), tracking: txt(q.tracking, 60), free: q.free && NANUM_SAFE ? 1 : 0, status: 'requested', at: now(), quote: null };
   if (!sf.title) throw { code: 400, msg: '물건 이름을 적어 주세요.' };
   await setJ(P + 'sf:' + sf.id, sf); await redis(['ZADD', P + 'sfmy:' + me.uid, String(sf.at), sf.id]); await redis(['ZADD', P + 'sfall', String(sf.at), sf.id]);
   return { ok: true, id: sf.id, warehouse: WAREHOUSE };
@@ -466,16 +522,16 @@ API.adminOverview = async (q, me) => {
   const merchants = (await mgetJ(mq.map(u => P + 'm:' + u))).filter(Boolean);
   const sids = await redis(['ZREVRANGE', P + 'sfall', '0', '99']) || [];
   const safes = (await mgetJ(sids.map(i => P + 'sf:' + i))).filter(Boolean);
-  for (const s of safes) { const u = await user(s.uid); s.owner = u ? u.name : '' }
+  for (const s of safes) { const u = await user(s.uid); s.owner = u ? u.name : ''; const m = await getJ(P + 'm:' + s.uid, null); s.merchant = m && m.status === 'ok' ? m.shopName : '' }
   const oids = await redis(['ZREVRANGE', P + 'ship', '0', '99']) || [];
   const ships = (await mgetJ(oids.map(i => P + 'o:' + i))).filter(Boolean);
   for (const o of ships) { const u = await user(o.buyer); o.buyerName = u ? u.name : '' }
   // 정산 대기: 정산 목록 + 전체 주문 + 관리자 본인 주문까지 살펴서 놓친 것 없이
   const pool = new Set([].concat(await redis(['ZREVRANGE', P + 'settle', '0', '99']) || [], await redis(['ZREVRANGE', P + 'allo', '0', '199']) || [], await redis(['ZREVRANGE', P + 'ob:' + me.uid, '0', '99']) || [], await redis(['ZREVRANGE', P + 'os:' + me.uid, '0', '99']) || []));
-  const settles = (await mgetJ([...pool].map(i => P + 'o:' + i))).filter(o => o && o.payTo === 'app' && o.state === 'done' && !(o.settle && o.settle.status === 'done')).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+  const settles = (await mgetJ([...pool].map(i => P + 'o:' + i))).filter(o => o && o.payTo === 'app' && !o.nanum && o.state === 'done' && !(o.settle && o.settle.status === 'done')).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   for (const o of settles) { const u = await user(o.seller); o.sellerName = u ? u.name : ''; o.sellerWallet = o.sellerWallet || (u && u.wallet) || '' }
   const reports = (await redis(['LRANGE', P + 'reports', '0', '49']) || []).map(x => { try { return JSON.parse(x) } catch (e) { return null } }).filter(Boolean);
-  return { ok: true, merchants, safes, ships, settles, reports, warehouse: WAREHOUSE };
+  return { ok: true, merchants, safes, ships, settles, reports, warehouse: WAREHOUSE, nanumSafe: NANUM_SAFE };
 };
 API.adminDocs = async (q, me) => { needAdmin(me); return { ok: true, docs: await getJ(P + 'md:' + txt(q.uid, 80), []) } };
 API.adminMerchant = async (q, me) => {

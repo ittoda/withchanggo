@@ -34,7 +34,8 @@ a{color:inherit}
 .col{display:flex;flex-direction:column;gap:10px}
 .between{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .badge{display:inline-block;font-size:12px;font-weight:800;padding:2px 8px;border-radius:6px;white-space:nowrap}
-.b-wit{background:#111;color:#fff}.b-shop,.b-used{background:#f2f2f2;color:#111}.b-free{background:#e3f4eb;color:#1e7a4f}
+.b-wit{background:#111;color:#fff}.b-shop,.b-used{background:#f2f2f2;color:#111}.b-free{background:#e3f4eb;color:#1e7a4f}.b-safe{background:#1e7a4f;color:#fff}
+.tabs button.sf{color:#1e7a4f;font-weight:700}.tabs button.sf.on{border-bottom-color:#1e7a4f;color:#1e7a4f}.sfchip{border:1px solid #bfe3cf!important;color:#1e7a4f!important}.sfchip.on{background:#1e7a4f!important;color:#fff!important;border-color:#1e7a4f!important}
 .b-resv{background:#fff4e0;color:#a15c00}.b-done{background:#e5e5e5;color:#555}
 .safe-note{display:flex;gap:8px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:#e3f4eb;color:#14532d;font-size:13px;line-height:1.5}
 .warn{display:flex;gap:8px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:#fff6e5;color:#6b3e00;font-size:13px;line-height:1.5}
@@ -90,7 +91,7 @@ function ago(t){var s=(Date.now()-t)/1000;if(s<60)return'방금';if(s<3600)retur
 function priceText(it){if(it.cat==='free')return'무료 나눔';return it.mode==='krw'?won(it.price):piFmt(it.price)}
 function stBadge(s){if(s==='예약중')return'<span class="badge b-resv">예약중</span>';if(s==='거래완료'||s==='나눔완료')return'<span class="badge b-done">'+esc(s)+'</span>';return''}
 var KINDS=['디지털기기','가전','가구·인테리어','생활·주방','의류','잡화·뷰티','스포츠·레저','유아동','도서·취미','반려동물','식물','기타'];
-var CATN={wit:'위뜨상품',safe:'세이프티',shop:'입점',used:'중고',free:'나눔'};
+var CATN={wit:'위뜨상품',safe:'세이프티',shop:'입점몰',used:'중고',free:'나눔'};
 var MN={direct:'직거래',parcel:'택배',safe:'위뜨세이프티'};
 var IC={
  back:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -152,15 +153,15 @@ function needKyc(){if(needLogin())return true;if(!S.me.kyc){toast('KYC 인증(�
 
 // ===================== 홈 =====================
 V.home=function(){
- var tagHQ='<b style="color:#1e7a4f">🏢 본사 책임</b> · ',tagNB='<b>🤝 이웃 거래</b> · ';var intro={wit:'위뜨창고 본사가 직접 파는 상품이에요. 본사 창고에서 바로 발송해요.',safe:'위뜨 창고에서 검수까지 끝난 물건이에요. 🚚 오전 결제는 당일, 오후 결제는 다음 날 발송해요.',shop:'사업자 확인을 마친 사장님들이 직접 올린 상품이에요.',used:'이웃끼리 Pi로 직접 사고팔아요. 걱정되면 🛡️ 세이프티로 맡겨 팔 수 있어요.',free:'필요한 이웃에게 무료로 나눠요. 멀리 있으면 🛡️ 세이프티로 대신 보내 드려요.',shop_:''}[S.tab];intro=(S.tab==='wit'||S.tab==='safe'?tagHQ:tagNB)+intro;
+ var tagHQ='<b style="color:#1e7a4f">🏢 본사 책임</b> · ',tagNB='<b>🤝 이웃 거래</b> · ';var intro={wit:'위뜨창고 본사가 직접 파는 상품이에요. 본사 창고에서 바로 발송해요.',safe:'',shop:'사업자 확인을 마친 사장님들의 상품이에요. <b style="color:#1e7a4f">🛡️ 표시</b>는 본사 창고에서 검수·출고해요.',used:'이웃끼리 Pi로 사고팔아요. <b style="color:#1e7a4f">🛡️ 표시</b>는 본사가 검수해서 창고에서 바로 보내요.',free:'가까운 이웃에게 무료로 나눠요. 채팅으로 약속을 잡아요.'}[S.tab];intro=(S.tab==='wit'?tagHQ:tagNB)+intro;if(S.tab==='safe')S.safeOnly=false;
  $app.innerHTML='<div style="position:sticky;top:0;z-index:5;background:#fff"><div class="between" style="padding:14px 16px 6px 20px"><span class="row" style="gap:8px"><img src="/logo-mark.png" alt="" style="width:36px;height:36px;border-radius:9px"><b style="font-size:21px">위뜨창고</b></span>'
  +'<span class="row" style="gap:0"><button class="ib" aria-label="검색" onclick="srch()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>'
  +(S.me?'':'<button class="btn sm" onclick="S.view=\'login\';render()">로그인</button>')+(S.me&&S.me.admin?'<a href="/admin" class="btn sm" style="background:#E8590C;margin-left:4px;text-decoration:none">👑 관리자</a>':'')+'</span></div>'
- +'<div id="sbar" class="row'+(S.q?'':' hide')+'" style="padding:4px 16px 10px"><input id="sq" value="'+esc(S.q)+'" placeholder="제목, 설명, 판매자, 동네로 찾기" onkeydown="if(event.key===\'Enter\')doSearch()"><button class="btn sm" style="flex-shrink:0;white-space:nowrap" onclick="doSearch()">찾기</button></div>'+'<div class="tabs">'+['wit','safe','shop','used','free'].map(function(c){return'<button class="'+(S.tab===c?'on':'')+'" onclick="S.tab=\''+c+'\';render()">'+CATN[c]+'</button>'}).join('')+'</div>'
- +'<div class="chips">'+['전체'].concat(KINDS).map(function(k){var on=(k==='전체'?!S.kind:S.kind===k);return'<button class="'+(on?'on':'')+'" onclick="S.kind=\''+(k==='전체'?'':k)+'\';render()">'+k+'</button>'}).join('')+'</div>'+'<div class="s13 muted" style="padding:10px 20px;background:#f7f7f7;border-bottom:1px solid #eee">'+(S.q?'검색: <b>'+esc(S.q)+'</b> <button class="btn sm gray" style="padding:3px 8px;font-size:12px" onclick="S.q=\'\';render()">지우기</button>':intro)+'</div></div>'
- +'<button onclick="go(\'guide\')" class="between" style="width:100%;border:0;border-bottom:1px solid #eee;background:#fff;padding:12px 20px;font-family:inherit;cursor:pointer;text-align:left"><span class="row" style="gap:8px"><span style="font-size:20px">📖</span><span class="col" style="gap:0"><b style="font-size:14px">위뜨창고 이용 안내</b><span class="small muted">탭마다 누가 팔고, 누가 책임지는지 한눈에</span></span></span><span class="muted">›</span></button>'+'<div id="list"><div class="pad muted">불러오는 중…</div></div>'+BIZ+'<div class="bottom-space"></div>'
- +(S.tab==='safe'?'<button class="fab" onclick="if(!needKyc())go(\'safe\')">🛡️ 내 물건 맡기기</button>':S.tab==='wit'&&!(S.me&&S.me.admin)?'':'<button class="fab" onclick="write_()">+ 글쓰기</button>')+nav('home');
- api('list',{cat:S.tab,q:S.q,kind:S.kind}).then(function(r){var el=document.getElementById('list');if(!el)return;var a=(r&&r.items)||[];
+ +'<div id="sbar" class="row'+(S.q?'':' hide')+'" style="padding:4px 16px 10px"><input id="sq" value="'+esc(S.q)+'" placeholder="제목, 설명, 판매자, 동네로 찾기" onkeydown="if(event.key===\'Enter\')doSearch()"><button class="btn sm" style="flex-shrink:0;white-space:nowrap" onclick="doSearch()">찾기</button></div>'+'<div class="tabs">'+['wit','shop','used','free','safe'].map(function(c){return'<button class="'+(S.tab===c?'on':'')+(c==='safe'?' sf':'')+'" onclick="S.tab=\''+c+'\';S.safeOnly=false;render()">'+(c==='safe'?'🛡️ 세이프티':CATN[c])+'</button>'}).join('')+'</div>'
+ +'<div class="chips">'+(S.tab==='used'||S.tab==='shop'?'<button class="sfchip'+(S.safeOnly?' on':'')+'" onclick="S.safeOnly=!S.safeOnly;render()">🛡️ 세이프티만</button>':'')+['전체'].concat(KINDS).map(function(k){var on=(k==='전체'?!S.kind:S.kind===k);return'<button class="'+(on?'on':'')+'" onclick="S.kind=\''+(k==='전체'?'':k)+'\';render()">'+k+'</button>'}).join('')+'</div>'+'<div class="s13 muted" style="padding:10px 20px;background:#f7f7f7;border-bottom:1px solid #eee">'+(S.q?'검색: <b>'+esc(S.q)+'</b> <button class="btn sm gray" style="padding:3px 8px;font-size:12px" onclick="S.q=\'\';render()">지우기</button>':(S.tab==='safe'?'<b style="color:#1e7a4f">🛡️ 위뜨세이프티</b> · 본사가 검수하고 창고에서 바로 보내는 중고·입점몰 상품만 모았어요.':intro))+'</div></div>'+(S.tab==='safe'&&!S.q?safeHero():'')
+ +(S.tab==='safe'?'':'<button onclick="go(\'guide\')" class="between" style="width:100%;border:0;border-bottom:1px solid #eee;background:#fff;padding:12px 20px;font-family:inherit;cursor:pointer;text-align:left"><span class="row" style="gap:8px"><span style="font-size:20px">📖</span><span class="col" style="gap:0"><b style="font-size:14px">위뜨창고 이용 안내</b><span class="small muted">탭마다 누가 팔고, 누가 책임지는지 한눈에</span></span></span><span class="muted">›</span></button>')+'<div id="list"><div class="pad muted">불러오는 중…</div></div>'+BIZ+'<div class="bottom-space"></div>'
+ +(S.tab==='safe'?'<button class="fab" style="background:#1e7a4f" onclick="if(!needKyc())go(\'safe\')">🛡️ 내 물건 맡기기</button>':S.tab==='wit'&&!(S.me&&S.me.admin)?'':'<button class="fab" onclick="write_()">+ 글쓰기</button>')+nav('home');
+ api('list',{cat:S.tab,q:S.q,kind:S.kind,safe:S.safeOnly?1:0}).then(function(r){var el=document.getElementById('list');if(!el)return;var a=(r&&r.items)||[];
   el.innerHTML=a.length?a.map(itemRow).join(''):'<div class="pad muted" style="text-align:center;padding:60px 20px">아직 올라온 글이 없어요.</div>'});
 };
 function srch(){var b=document.getElementById('sbar');if(b){b.classList.toggle('hide');var i=document.getElementById('sq');if(i)i.focus();}}
@@ -168,11 +169,11 @@ function doSearch(){S.q=document.getElementById('sq').value.trim();render()}
 function itemRow(it){
  var done=it.status==='거래완료'||it.status==='나눔완료';
  var how=(it.methods||[]).map(function(m){return MN[m]}).join(' · ');
- var badge=it.cat==='wit'?'<span class="badge b-wit">위뜨상품</span>':it.cat==='safe'?'<span class="badge b-wit">🛡️ 세이프티</span>':it.cat==='shop'?'<span class="badge b-shop">입점</span>':it.cat==='free'?'<span class="badge b-free">나눔</span>':'<span class="badge b-used">Pi 결제</span>';
+ var badge=it.safe?'<span class="badge b-safe">🛡️ 세이프티</span>'+(it.cat==='shop'?' <span class="badge b-shop">입점몰</span>':''):it.cat==='wit'?'<span class="badge b-wit">위뜨상품</span>':it.cat==='shop'?'<span class="badge b-shop">입점몰</span>':it.cat==='free'?'<span class="badge b-free">나눔</span>':'<span class="badge b-used">Pi 결제</span>';
  return'<div class="item" onclick="go(\'item\',\''+esc(it.id)+'\')">'+(it.thumb?'<img class="thumb" src="'+esc(it.thumb)+'" alt="">':'<div class="thumb">'+IC.box+'</div>')
  +'<div class="col" style="gap:3px;min-width:0"><div class="row" style="gap:6px">'+stBadge(it.status)+'<span style="font-size:16px;'+(done?'color:#9a9a9a':'')+'">'+esc(it.title)+'</span></div>'
  +'<span class="s13 muted">'+esc(it.cat==='shop'&&it.shop?it.shop.name:(it.area||it.seller||''))+' · '+esc(it.kind||'기타')+' · '+ago(it.at)+'</span><b style="font-size:18px">'+priceText(it)+'</b>'
- +'<div class="row" style="gap:6px">'+badge+'<span class="small muted">'+esc(how)+(it.safe?' · 창고 보관 중':'')+'</span></div></div></div>';
+ +'<div class="row" style="gap:6px">'+badge+'<span class="small muted">'+(it.safe?'<b style="color:#1e7a4f">본사 출고 · 빠른 발송</b>':esc(how))+'</span></div></div></div>';
 }
 function nav(on){
  function b(k,label,svg,fn){return'<button class="'+(on===k?'on':'')+'" onclick="'+fn+'">'+svg+label+'</button>'}
@@ -193,13 +194,13 @@ V.item=function(id){
   var chips=(it.methods||[]).map(function(m){return m==='direct'?'<span class="badge" style="background:#e3f4eb;color:#1e7a4f;padding:6px 10px;font-size:13px">직거래 · 안전</span>':m==='parcel'?'<span class="badge" style="background:#fff4e0;color:#a15c00;padding:6px 10px;font-size:13px">택배 · 주의</span>':'<span class="badge b-wit" style="padding:6px 10px;font-size:13px">위뜨세이프티 · 가장 안전</span>'}).join(' ');
   var biz=it.biz?'<div class="soft s13" style="line-height:1.7"><b>판매자 정보 (사업자)</b><br>상호 '+esc(it.biz.name)+' · 대표 '+esc(it.biz.ceo)+'<br>사업자번호 '+esc(it.biz.bizNo)+' · 통신판매업 '+esc(it.biz.saleNo)+'<br>연락처 '+esc(it.biz.tel)+'<br>'+esc(it.biz.addr)+'</div>':'';
   var mine=it.mine, free=it.cat==='free';
-  var price=free?'<b style="font-size:20px">무료 나눔</b>':it.mode==='krw'?'<div class="col" style="gap:0"><b style="font-size:20px">'+won(it.price)+' <span class="s13 muted">원화 기준</span></b><span class="s13" id="nowpi">지금 시세로 계산 중…</span><span style="font-size:11px;color:#a15c00">Pi 시세는 변동이 커요 · 구매 시점 시세로 계산</span></div>':'<div class="col" style="gap:0"><b style="font-size:20px">'+piFmt(it.price)+'</b><span class="small muted">Pi 고정 가격</span></div>';
-  var buy=mine?'<button class="btn sm" onclick="go(\'my\')">내 글 관리</button>':free?'<button class="btn sm" onclick="openChat(\''+esc(it.id)+'\')">채팅으로 나눔 받기</button>':(it.status==='판매중'?'<button class="btn sm" onclick="startBuy()">구매하기</button>':'<button class="btn sm gray" disabled>'+esc(it.status)+'</button>');
+  var price=free?'<div class="col" style="gap:0"><b style="font-size:20px">무료 나눔</b>'+(it.safe?'<span class="s13 muted">택배비 '+won((S.me&&S.me.shipKrw)||4000)+'만 내면 본사가 보내요</span>':'')+'</div>':it.mode==='krw'?'<div class="col" style="gap:0"><b style="font-size:20px">'+won(it.price)+' <span class="s13 muted">원화 기준</span></b><span class="s13" id="nowpi">지금 시세로 계산 중…</span><span style="font-size:11px;color:#a15c00">Pi 시세는 변동이 커요 · 구매 시점 시세로 계산</span></div>':'<div class="col" style="gap:0"><b style="font-size:20px">'+piFmt(it.price)+'</b><span class="small muted">Pi 고정 가격</span></div>';
+  var buy=mine?'<button class="btn sm" onclick="go(\'my\')">내 글 관리</button>':free?(it.safe?(it.status==='나눔중'?'<button class="btn sm" style="background:#1e7a4f" onclick="nanumGo(\''+esc(it.id)+'\')">🛡️ 택배로 받기</button>':'<button class="btn sm gray" disabled>'+esc(it.status)+'</button>'):'<button class="btn sm" onclick="openChat(\''+esc(it.id)+'\')">채팅으로 나눔 받기</button>'):(it.status==='판매중'?'<button class="btn sm" onclick="startBuy()">구매하기</button>':'<button class="btn sm gray" disabled>'+esc(it.status)+'</button>');
   $app.innerHTML=topBar('',mine?'':'<button class="btn sm gray" style="margin-right:6px" onclick="report(\''+esc(it.id)+'\')">신고</button>')+ph
   +'<div class="row" style="padding:14px 20px;border-bottom:1px solid #eee;cursor:pointer" onclick="go(\'profile\',\''+esc(it.uid)+'\')"><div style="width:44px;height:44px;border-radius:99px;background:#f2efe6;display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0">'+(it.grade?it.grade.emoji:'')+'</div><div class="col" style="gap:3px;flex:1;min-width:0"><b>'+esc(it.shop?it.shop.name:it.seller)+'</b><span class="row" style="gap:4px;flex-wrap:wrap">'+gBadge(it.grade)+(it.official?'<span class="gb" style="background:#111;color:#fff">위뜨창고 공식</span>':'')+'</span></div><div class="col" style="gap:0;align-items:flex-end"><span class="s13">'+(it.grade&&it.grade.n?starTxt(it.grade.avg)+' <b>'+it.grade.avg.toFixed(1)+'</b>':'<span class="muted">후기 없음</span>')+'</span><span class="small muted">거래 '+(it.sellerTrades||0)+'회'+(it.grade&&it.grade.n?' · 후기 '+it.grade.n:'')+' ›</span></div></div>'
   +'<div class="pad col"><div class="row" style="gap:8px">'+stBadge(it.status)+'<h2 style="margin:0;font-size:20px">'+esc(it.title)+'</h2></div><span class="s13 muted">'+CATN[it.cat]+' · '+esc(it.kind||'기타')+' · '+ago(it.at)+'</span>'
-  +'<p style="margin:0;font-size:15px;line-height:1.7;white-space:pre-wrap">'+esc(it.desc||'')+'</p>'+biz
-  +(free?'':'<div class="soft col" style="gap:8px"><b class="s13">거래 방식</b><div class="row" style="flex-wrap:wrap;gap:6px">'+chips+'</div><span class="small muted" style="line-height:1.5">택배는 비대면이라 택배비·분실·파손을 당사자끼리 해결해요. 위뜨세이프티는 위뜨가 물건을 직접 검수·보관하고, 입금 확인 후 발송해요.</span></div>')
+  +(it.safe&&!free?'<div class="col" style="gap:6px;padding:14px 16px;border-radius:14px;background:#e3f4eb;color:#14532d"><b style="font-size:15px">🛡️ 위뜨세이프티 상품</b><span class="s13" style="line-height:1.65">✓ 본사 창고에서 <b>검수 완료</b>, 직접 찍은 사진이에요<br>✓ 앱 안에서 Pi로 결제 · 위뜨창고가 받아 두었다가 구매 확정 후 정산<br>🚚 오전(12시 전) 결제는 <b>당일</b>, 오후 결제는 <b>다음 날</b> 본사에서 출고</span></div>':'')+'<p style="margin:0;font-size:15px;line-height:1.7;white-space:pre-wrap">'+esc(it.desc||'')+'</p>'+biz
+  +(free&&it.safe?'<div class="safe-note">'+IC.shield()+'<span><b>위뜨 창고에서 보관 중인 나눔이에요.</b> 택배비만 Pi나 포인트로 내면 본사가 포장해서 보내 드려요.</span></div>':'')+(free||it.safe?'':'<div class="soft col" style="gap:8px"><b class="s13">거래 방식</b><div class="row" style="flex-wrap:wrap;gap:6px">'+chips+'</div><span class="small muted" style="line-height:1.5">택배는 비대면이라 택배비·분실·파손을 당사자끼리 해결해요. 위뜨세이프티는 위뜨가 물건을 직접 검수·보관하고, 입금 확인 후 발송해요.</span></div>')
   +(mine?'':'<button class="btn gray" onclick="openChat(\''+esc(it.id)+'\')">판매자와 채팅하기</button>')+'</div><div style="height:90px"></div>'
   +'<div style="position:fixed;bottom:0;left:0;right:0;max-width:520px;margin:0 auto;background:#fff;border-top:1px solid #eee;padding:12px 20px calc(16px + env(safe-area-inset-bottom))" class="between">'+price+'<span data-buybar>'+buy+'</span></div>';
   if(S.me&&!mine&&!free)api('orderFor',{id:it.id}).then(function(x){if(x.ok&&x.order){var bb=document.querySelector('.between .btn.sm:last-child')||null;var bar=document.querySelector('[data-buybar]');if(bar)bar.innerHTML='<button class="btn sm" style="background:#1e7a4f" onclick="go(\'order\',{oid:\''+x.order.id+'\'})">내 주문 진행 보기</button>'}});
@@ -216,7 +217,7 @@ function startBuy(){if(needKyc())return;var it=S.cur;var ms=it.methods||['direct
 }
 V.pay=function(a){
  $app.innerHTML=topBar('송금 안내')+'<div class="pad muted">금액 계산 중…</div>';
- api('quote',{id:a.id,method:a.method}).then(function(r){if(!r.ok){back();return}var q=r.quote,it=S.cur;S.quote=q;if(q.method==='safe'){safePay(a,q);return}pendSet(a.id,a.method);var skew=Date.now()-q.now;
+ api('quote',{id:a.id,method:a.method}).then(function(r){if(!r.ok){back();return}var q=r.quote,it=S.cur;S.quote=q;if(q.method==='safe'){shipLoad(function(){safePay(a,q)});return}pendSet(a.id,a.method);var skew=Date.now()-q.now;
   var how={direct:'만나서 물건을 직접 확인한 뒤 보내세요.',parcel:'택배 거래는 먼저 보내는 구조라 주의가 필요해요. 판매자의 확인된 거래 횟수를 꼭 확인하세요.',safe:'물건은 위뜨 창고에서 검수·보관 중이에요. 입금이 확인되면 위뜨가 포장해서 보내요.'}[q.method];
   $app.innerHTML=topBar('송금 안내')+'<div class="pad col">'
   +'<div class="col" style="gap:8px;padding:14px;border-radius:14px;background:#111;color:#fff"><div class="between"><span class="s13" style="color:#bdbdbd">'+(q.krw?won(q.krw)+' 기준 · ':'')+'지금 보낼 금액</span><b style="font-size:24px">'+piFmt(q.pi)+'</b></div>'
@@ -243,9 +244,9 @@ function safePay(a,q){var skew=Date.now()-q.now;
  +'<div class="soft s13" style="line-height:1.8"><b>진행 순서</b><br>① Pi로 결제 → ② 결제 확인 → ③ 위뜨 창고에서 포장 → ④ 발송(송장·배송조회) → ⑤ 도착 후 구매 확정<br><b>🚚 발송:</b> 오전(12시 전) 결제는 <b>당일</b>, 오후 결제는 <b>다음 날</b> 보내요. 주말·공휴일은 다음 영업일에 보내요.</div>'
  +'<div class="safe-note">'+IC.shield()+'<span>결제한 Pi는 <b>위뜨창고가 받아 두었다가</b>, 구매 확정 후 판매자에게 정산해요. 결제는 Pi 지갑 승인 창에서 안전하게 진행돼요. '+NOSEED+'</span></div>'
  +(TESTNET?'<div class="warn">'+IC.warn+'<span><b>테스트넷이에요.</b> 테스트 Pi(Test-π)로 결제돼요.</span></div>':'')
- +'<button class="btn" id="pp" style="background:#5B2EA6">'+piFmt(q.pi)+' 바로 결제하기</button></div>';
+ +shipBox()+'<button class="btn" id="pp" style="background:#5B2EA6">'+piFmt(q.pi)+' 바로 결제하기</button></div>';
  if(q.krw){var tick=function(){var L=Math.max(0,Math.round((q.exp-(Date.now()-skew))/1000)),m=Math.floor(L/60),sc=L%60;var bar=document.getElementById('bar'),tm=document.getElementById('tm');if(!bar)return;bar.style.width=(L/6)+'%';bar.style.background=L>60?'#7BD3A3':'#FFC46B';tm.innerHTML=L>0?'이 금액은 <b style="font-size:15px;color:#7BD3A3">'+m+':'+(sc<10?'0':'')+sc+'</b> 동안 유지돼요.':'<span style="color:#FFC46B">시간이 지났어요.</span> <button class="btn sm white" style="padding:6px 10px;font-size:13px" onclick="render()">새 시세로 다시 계산</button>';var pb=document.getElementById('pp');if(pb)pb.disabled=L<=0};tick();TIMER=setInterval(tick,1000)}
- document.getElementById('pp').onclick=function(){var b=this;if(!window.Pi){toast('Pi 브라우저에서 열어 주세요.');return}b.disabled=true;b.textContent='Pi 지갑 승인 창을 여는 중…';
+ document.getElementById('pp').onclick=function(){if(needShipUI())return;var b=this;if(!window.Pi){toast('Pi 브라우저에서 열어 주세요.');return}b.disabled=true;b.textContent='Pi 지갑 승인 창을 여는 중…';
   Pi.createPayment({amount:q.pi,memo:'위뜨세이프티 결제: '+(S.cur&&S.cur.title||'상품'),metadata:{kind:'safe',lid:a.id}},{
    onReadyForServerApproval:function(pid){api('payApprove',{paymentId:pid,id:a.id})},
    onReadyForServerCompletion:function(pid,txid){api('payComplete',{paymentId:pid,txid:txid}).then(function(r){if(r.ok&&r.order){S.stack=[];go('order',{oid:r.order.id,justPaid:1})}else{b.disabled=false;b.textContent='다시 시도하기'}})},
@@ -269,26 +270,26 @@ V.paycheck=function(p){
   el.innerHTML='<div class="warn">'+IC.warn+'<span>아직 입금이 보이지 않아요. 블록체인 기록이 늦게 올라올 때가 있어요. 1~2분 뒤에 다시 확인해 주세요.'+(TESTNET?' 테스트넷이면 <b>Test-π</b>로 보냈는지도 확인해 주세요.':'')+'</span></div>'
   +'<button class="btn" onclick="render()">다시 확인하기</button><button class="btn gray" onclick="S.cur={id:\''+esc(p.id)+'\'};go(\'pay\',{id:\''+esc(p.id)+'\',method:\''+esc(p.method||'')+'\'})">송금 안내 다시 보기</button><button class="btn gray" onclick="pendClear();home()">구매 안 할래요</button>'})};tick();
 };
-var STEPS={safe:[['paid','결제 확인','Pi 결제가 확인됐어요'],['packing','포장','위뜨 창고에서 포장 중이에요'],['shipped','발송','송장번호로 배송을 조회할 수 있어요'],['delivered','도착','물건을 받으면 상태를 확인해 주세요'],['done','구매 확정','확정하면 거래가 끝나요']],
+var STEPS={nanum:[['paid','택배비 결제','결제가 확인됐어요'],['packing','포장','위뜨 창고에서 포장 중이에요'],['shipped','발송','송장번호로 배송을 조회할 수 있어요'],['delivered','도착','물건을 받으면 상태를 확인해 주세요'],['done','수령 확인','확인하면 나눔이 끝나요']],safe:[['paid','결제 확인','Pi 결제가 확인됐어요'],['packing','포장','위뜨 창고에서 포장 중이에요'],['shipped','발송','송장번호로 배송을 조회할 수 있어요'],['delivered','도착','물건을 받으면 상태를 확인해 주세요'],['done','구매 확정','확정하면 거래가 끝나요']],
  parcel:[['paid','입금 확인','블록체인에서 확인했어요'],['shipped','발송','판매자가 송장번호를 입력하면 보여요'],['done','구매 확정','받은 뒤 확정해 주세요']],
  direct:[['paid','입금 확인','블록체인에서 확인했어요'],['done','거래 완료','물건을 받으면 끝이에요']]};
 function trackUrl(t){return'https://search.naver.com/search.naver?query='+encodeURIComponent(t+' 배송조회')}
 V.order=function(a){
  $app.innerHTML=topBar('구매 진행 상황')+'<div class="pad muted">불러오는 중…</div>';
  api('order',{oid:a.oid}).then(function(r){if(!r.ok){back();return}var o=r.order,buyer=r.mine==='buyer';OL[o.id]=o;
-  var st=STEPS[o.method]||STEPS.direct,keys=st.map(function(x){return x[0]}),di=keys.indexOf(o.state);if(di<0)di=o.state==='delivered'?keys.indexOf('shipped'):0;if(o.state==='done')di=keys.length-1;var cur=Math.min(di,4);
-  var say=o.method==='safe'?['결제 확인 완료! 정성껏 포장할게요.','포장하고 있어요. 곧 보내드려요!','발송했어요! 송장번호로 배송을 확인해 보세요.','물건이 잘 도착했나요? 이상 없으면 구매 확정을 눌러 주세요.','거래 완료! 위뜨창고와 함께해 주셔서 고마워요.'][Math.min(cur,4)]:'';
+  var st=(o.nanum?STEPS.nanum:STEPS[o.method])||STEPS.direct,keys=st.map(function(x){return x[0]}),di=keys.indexOf(o.state);if(di<0)di=o.state==='delivered'?keys.indexOf('shipped'):0;if(o.state==='done')di=keys.length-1;var cur=Math.min(di,4);
+  var say=o.method==='safe'?[o.nanum?'나눔 신청 완료! 정성껏 포장해서 보내 드릴게요.':'결제 확인 완료! 정성껏 포장할게요.','포장하고 있어요. 곧 보내드려요!','발송했어요! 송장번호로 배송을 확인해 보세요.','물건이 잘 도착했나요? 이상 없으면 구매 확정을 눌러 주세요.','거래 완료! 위뜨창고와 함께해 주셔서 고마워요.'][Math.min(cur,4)]:'';
   var steps=st.map(function(x,i){var done=i<=di,now=i===di+1;return'<div class="step"><div class="col" style="align-items:center;gap:0"><div class="dot '+(done?'done':now?'now':'')+'">'+(done?'✓':i+1)+'</div>'+(i<st.length-1?'<div class="line '+(done?'done':'')+'"></div>':'')+'</div><div class="col" style="gap:2px;padding-bottom:14px"><span style="font-weight:'+(now?800:done?700:500)+';'+(done||now?'':'color:#9a9a9a')+'">'+x[1]+'</span><span class="small muted">'+(x[0]==='shipped'&&o.tracking?'송장: '+esc(o.tracking):x[2])+'</span>'+(x[0]==='shipped'&&o.tracking?'<a class="btn sm gray" style="align-self:flex-start;margin-top:4px;text-decoration:none" target="_blank" href="'+trackUrl(o.tracking)+'">🚚 배송 조회</a>':'')+'</div></div>'}).join('');
   var act='';
-  if(o.payTo==='app'&&!buyer){var stl=o.settle||{};act+='<div class="soft s13" style="line-height:1.7"><b>판매 대금 정산</b><br>'+(stl.status==='done'?'✅ 정산 완료 '+(stl.amount?piFmt(stl.amount):'')+(stl.note?' · '+esc(stl.note):''):o.state==='done'?'⏳ 구매 확정됐어요. 위뜨창고가 곧 정산해 드려요.':'구매자가 구매 확정하면 위뜨창고가 판매자 지갑으로 정산해요.')+'</div>'}
-  if(buyer&&o.state!=='done'&&(o.state==='shipped'||o.state==='delivered'))act+='<button class="btn" onclick="confirmO(\''+esc(o.id)+'\')">구매 확정하기</button>';
+  if(o.nanum&&!buyer){act+='<div class="soft s13">🎁 내가 맡긴 나눔이 이웃에게 가고 있어요. 고마워요!</div>'}if(o.payTo==='app'&&!buyer&&!o.nanum){var stl=o.settle||{};act+='<div class="soft s13" style="line-height:1.7"><b>판매 대금 정산</b><br>'+(stl.status==='done'?'✅ 정산 완료 '+(stl.amount?piFmt(stl.amount):'')+(stl.note?' · '+esc(stl.note):''):o.state==='done'?'⏳ 구매 확정됐어요. 위뜨창고가 곧 정산해 드려요.':'구매자가 구매 확정하면 위뜨창고가 판매자 지갑으로 정산해요.')+'</div>'}
+  if(buyer&&o.state!=='done'&&(o.state==='shipped'||o.state==='delivered'))act+='<button class="btn" onclick="confirmO(\''+esc(o.id)+'\')">'+(o.nanum?'잘 받았어요 (수령 확인)':'구매 확정하기')+'</button>';
   if(!buyer&&o.method==='parcel'&&o.state==='paid')act='<button class="btn" onclick="parcel(\''+esc(o.id)+'\')">송장번호 입력</button>';
   if(buyer&&o.state==='done')act+=o.reviewed?'<div class="soft s13">내가 남긴 후기 '+starTxt(o.reviewed)+'</div>':'<button class="btn" style="background:#F5A524;color:#111" onclick="go(\'review\',{oid:\''+esc(o.id)+'\'})">⭐ 거래 후기 남기기 · +5P</button>';
-  $app.innerHTML=topBar('구매 진행 상황')
-  +(a.justPaid?'<div class="safe-note" style="margin:14px 20px 0">'+IC.shield()+'<span><b>'+(o.payTo==='app'?'결제가 확인됐어요!':'입금이 확인됐어요!')+'</b> '+piFmt(o.pi)+' · 거래번호 '+esc(o.tx.slice(0,6))+'…</span></div>':'')
-  +'<div class="row" style="padding:14px 20px;border-bottom:1px solid #eee">'+(o.thumb?'<img class="thumb" style="width:64px;height:64px" src="'+esc(o.thumb)+'">':'<div class="thumb" style="width:64px;height:64px"></div>')+'<div class="col" style="gap:2px"><span>'+esc(o.title)+'</span><b>'+piFmt(o.pi)+'</b><span class="badge '+(o.method==='safe'?'b-wit':'b-used')+'" style="align-self:flex-start">'+MN[o.method]+'</span></div></div>'
+  $app.innerHTML=topBar(o.nanum?'나눔 진행 상황':'구매 진행 상황')
+  +(a.justPaid?'<div class="safe-note" style="margin:14px 20px 0">'+IC.shield()+'<span><b>'+(o.payBy==='pts'?'포인트 결제 완료!':o.payTo==='app'?'결제가 확인됐어요!':'입금이 확인됐어요!')+'</b> '+(o.payBy==='pts'?o.pts+'P · 택배비':piFmt(o.pi)+(o.nanum?' · 택배비':'')+' · 거래번호 '+esc((o.tx||'').slice(0,6))+'…')+'</span></div>':'')
+  +'<div class="row" style="padding:14px 20px;border-bottom:1px solid #eee">'+(o.thumb?'<img class="thumb" style="width:64px;height:64px" src="'+esc(o.thumb)+'">':'<div class="thumb" style="width:64px;height:64px"></div>')+'<div class="col" style="gap:2px"><span>'+esc(o.title)+'</span><b>'+(o.nanum?'무료 나눔 <span class="s13 muted">· 택배비 '+(o.payBy==='pts'?o.pts+'P':piFmt(o.pi))+'</span>':piFmt(o.pi))+'</b><span class="badge '+(o.nanum?'b-free':o.method==='safe'?'b-wit':'b-used')+'" style="align-self:flex-start">'+(o.nanum?'🛡️ 세이프티 나눔':MN[o.method])+'</span></div></div>'
   +(say?'<div class="row pad" style="align-items:flex-start">'+IC.bot+'<div class="col" style="gap:4px"><b class="small" style="color:#1e7a4f">위뜨세이프티</b><div class="bubble you" style="max-width:none">'+say+'</div></div></div>':'')
-  +'<div class="pad" style="padding-top:'+(say?'0':'16px')+'">'+steps+'</div><div class="pad col" style="padding-top:0">'+act+'<button class="btn gray" onclick="tabGo(\'my\')">내 거래</button></div>';
+  +(buyer&&o.ship?'<div class="pad" style="padding-bottom:0"><div class="soft s13" style="line-height:1.6">📦 <b>받는 곳</b> '+esc(o.ship.name)+' · '+esc(o.ship.tel)+'<br>'+esc(o.ship.addr+' '+(o.ship.addr2||''))+'</div></div>':'')+'<div class="pad" style="padding-top:'+(say?'0':'16px')+'">'+steps+'</div><div class="pad col" style="padding-top:0">'+act+'<button class="btn gray" onclick="tabGo(\'my\')">내 거래</button></div>';
  });
 };
 V.done=function(o){
@@ -370,7 +371,7 @@ function orderRow(o,buyer){OL[o.id]=o;
  if(buyer&&o.method!=='direct'&&o.state!=='done'&&(o.state==='shipped'||o.state==='delivered'))act='<button class="btn sm" onclick="confirmO(\''+esc(o.id)+'\')">구매 확정</button>';
  if(!buyer&&o.method==='parcel'&&o.state==='paid')act='<button class="btn sm" onclick="parcel(\''+esc(o.id)+'\')">송장번호 입력</button>';
  if(buyer&&o.state==='done'&&!o.reviewed)act='<button class="btn sm" style="background:#F5A524;color:#111" onclick="go(\'review\',{oid:\''+esc(o.id)+'\'})">⭐ 후기</button>';
- return'<div class="row" style="padding:12px 20px;border-bottom:1px solid #eee"><div class="col" style="gap:2px;flex:1;cursor:pointer" onclick="go(\'order\',{oid:\''+esc(o.id)+'\'})"><span><span class="badge '+(buyer?'b-used':'b-free')+'">'+(buyer?'구매':'판매')+'</span> '+esc(o.title)+'</span><span class="s13 muted">'+piFmt(o.pi)+' · '+MN[o.method]+' · <b style="color:#111">'+(o.payTo==='app'&&o.state==='paid'?'결제 확인됨':OST[o.state])+'</b>'+(o.tracking?' · 송장 '+esc(o.tracking):'')+'</span></div>'+act+'</div>';
+ return'<div class="row" style="padding:12px 20px;border-bottom:1px solid #eee"><div class="col" style="gap:2px;flex:1;cursor:pointer" onclick="go(\'order\',{oid:\''+esc(o.id)+'\'})"><span><span class="badge '+(buyer?'b-used':'b-free')+'">'+(o.nanum?(buyer?'나눔 받기':'나눔'):(buyer?'구매':'판매'))+'</span> '+esc(o.title)+'</span><span class="s13 muted">'+(o.nanum?'택배비 '+(o.payBy==='pts'?o.pts+'P':piFmt(o.pi))+' · 세이프티 나눔':piFmt(o.pi)+' · '+MN[o.method])+' · <b style="color:#111">'+(o.payTo==='pts'&&o.state==='paid'?'포인트 결제됨':o.payTo==='app'&&o.state==='paid'?'결제 확인됨':OST[o.state])+'</b>'+(o.tracking?' · 송장 '+esc(o.tracking):'')+'</span></div>'+act+'</div>';
 }
 function setSt(id,s){api('status',{id:id,status:s}).then(function(r){if(r.ok)render()})}
 function confirmO(id){if(confirm('물건을 잘 받으셨나요? 구매 확정하면 거래가 끝나요.'))api('confirm',{oid:id}).then(function(r){if(r.ok){toast('거래 완료! +10P');go('review',{oid:id})}})}
@@ -398,9 +399,9 @@ V.safe=function(){
  api('safeMine').then(function(r){var el=document.getElementById('sf');if(!el||!r.ok)return;var a=r.list||[];
   el.innerHTML='<div class="row" style="align-items:flex-start">'+IC.bot+'<div class="col" style="gap:4px"><b class="small" style="color:#1e7a4f">위뜨세이프티</b><div class="bubble you" style="max-width:none">물건을 창고로 보내주시면 제가 검수하고 사진을 찍어 가격과 비용을 알려드릴게요! 보관은 30일 무료예요.</div></div></div>'
   +'<div class="soft s13" style="line-height:1.6"><b>위뜨 창고 주소</b><br><span id="wh">'+esc(r.warehouse)+'</span> <button class="btn sm gray" style="padding:4px 8px;font-size:12px" onclick="copyTxt(document.getElementById(\'wh\').textContent)">복사</button></div>'
-  +'<div class="card col"><b>새 보관 신청</b><input id="sft" maxlength="60" placeholder="물건 이름 (예: 27인치 모니터)"><textarea id="sfd" rows="2" maxlength="500" placeholder="상태, 구성품, 사용 기간 등"></textarea><input id="sfw" maxlength="40" placeholder="희망 판매가 (예: 5만원 또는 10π)"><input id="sfk" maxlength="60" placeholder="보낸 택배 송장번호 (보낸 뒤에 적어도 돼요)"><button class="btn" id="sfb">보관 신청하기</button><span class="small muted">① 신청 → ② 위 주소로 물건 보내기 (상자 안에 Pi 아이디 쪽지) → ③ 도착·검수 → ④ 가격·비용 동의 → ⑤ 입고, <b>30일 무료 보관</b> → ⑥ 위뜨가 세이프티 탭에 올려 판매</span></div>'
+  +'<div class="card col"><b>새 보관 신청</b><input id="sft" maxlength="60" placeholder="물건 이름 (예: 27인치 모니터)"><textarea id="sfd" rows="2" maxlength="500" placeholder="상태, 구성품, 사용 기간 등"></textarea><input id="sfw" maxlength="40" placeholder="희망 판매가 (예: 5만원 또는 10π)"><input id="sfk" maxlength="60" placeholder="보낸 택배 송장번호 (보낸 뒤에 적어도 돼요)">'+(S.me&&S.me.nanumSafe?'<label class="row s13" style="padding:10px 12px;border-radius:10px;background:#fdf0f5"><input type="checkbox" id="sfr" style="width:18px;height:18px;accent-color:#111"><span><b>🎁 나눔으로 맡길게요</b><br><span class="muted">받는 분이 택배비만 내고, 본사가 대신 보내요</span></span></label>':'')+'<button class="btn" id="sfb">보관 신청하기</button><span class="small muted">① 신청 → ② 위 주소로 물건 보내기 (상자 안에 Pi 아이디 쪽지) → ③ 도착·검수 → ④ 가격·비용 동의 → ⑤ 입고, <b>30일 무료 보관</b> → ⑥ 위뜨가 세이프티 탭에 올려 판매</span></div>'
   +a.map(sfCard).join('');
-  document.getElementById('sfb').onclick=function(){var t=document.getElementById('sft').value.trim();if(!t){toast('물건 이름을 적어 주세요.');return}api('safeApply',{title:t,desc:document.getElementById('sfd').value,wish:document.getElementById('sfw').value,tracking:document.getElementById('sfk').value}).then(function(x){if(x.ok){toast('신청했어요! 창고로 보내 주세요.');render()}})};
+  document.getElementById('sfb').onclick=function(){var t=document.getElementById('sft').value.trim();if(!t){toast('물건 이름을 적어 주세요.');return}api('safeApply',{title:t,desc:document.getElementById('sfd').value,wish:document.getElementById('sfw').value,tracking:document.getElementById('sfk').value,free:(document.getElementById('sfr')||{}).checked?1:0}).then(function(x){if(x.ok){toast('신청했어요! 창고로 보내 주세요.');render()}})};
  });
 };
 function sfCard(s){var order=['requested','arrived','quoted','stored'];var cur=order.indexOf(s.status);
@@ -409,7 +410,7 @@ function sfCard(s){var order=['requested','arrived','quoted','stored'];var cur=o
   +[['검수 결과',s.quote.grade],['추천 판매가',s.quote.price],['비용',s.quote.fee]].map(function(r){return'<div class="between s13"><span class="muted">'+r[0]+'</span><b>'+esc(r[1])+'</b></div>'}).join('')+(s.quote.note?'<span class="s13">'+esc(s.quote.note)+'</span>':'')
   +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><button class="btn sm gray" onclick="sfAcc(\''+esc(s.id)+'\',0)">반송 요청</button><button class="btn sm" onclick="sfAcc(\''+esc(s.id)+'\',1)">동의하고 입고</button></div></div>':'';
  SFL[s.id]=s;var post=s.lid?'<button class="btn sm" onclick="go(\'item\',\''+esc(s.lid)+'\')">🛡️ 세이프티에서 판매 중 · 글 보기</button>':s.status==='stored'?'<span class="small muted">위뜨가 사진을 찍어 세이프티 탭에 올려드릴 거예요. 올라가면 여기 표시돼요.</span>':'';
- return'<div class="card col"><div class="between"><b>'+esc(s.title)+'</b><span class="badge b-used">'+(SFS[s.status]||[''])[0]+'</span></div>'+(s.status==='return'||s.status==='returned'?'':steps)+qt+post+'</div>'}
+ return'<div class="card col"><div class="between"><b>'+(s.free?'<span class="badge b-free">나눔</span> ':'')+esc(s.title)+'</b><span class="badge b-used">'+(SFS[s.status]||[''])[0]+'</span></div>'+(s.status==='return'||s.status==='returned'?'':steps)+qt+post+'</div>'}
 var SFL={};function sfPost(id){var s=SFL[id];S.w={cat:'used',mode:'krw',methods:['safe'],photos:[],thumb:'',title:s.title,safe:s.id};go('write')}
 function sfAcc(id,ok){api('safeAccept',{sid:id,accept:ok?1:0}).then(function(r){if(r.ok){toast(ok?'입고 완료! 판매글을 올려 주세요.':'반송을 요청했어요.');render()}})}
 
@@ -492,6 +493,49 @@ V.notice=function(){
   el.innerHTML=(r.list||[]).map(function(n){return'<details class="nt"'+(S.ntOpen===n.id?' open':'')+' data-id="'+esc(n.id)+'" ontoggle="if(this.open)S.ntOpen=this.dataset.id"><summary><span class="col" style="gap:3px;flex:1;min-width:0"><b style="font-size:15px;line-height:1.45">'+(n.pin?'<span class="badge b-wit" style="margin-right:6px;vertical-align:1px">필독</span>':'')+esc(n.title)+'</b>'+(n.at?'<span class="small muted">'+new Date(n.at+9*3600e3).toISOString().slice(0,10)+'</span>':'')+'</span><span class="muted">▾</span></summary><div class="ntb">'+esc(n.body)+'</div></details>'}).join('')||'<div class="pad muted">공지가 없어요.</div>'});
 };
 
+// ===================== 배송지 =====================
+function shipLoad(cb){if(S.ship!==undefined){cb(S.ship);return}api('shipGet').then(function(r){S.ship=r.ok?r.ship:null;cb(S.ship)})}
+function shipBox(id){var sh=S.ship;
+ if(sh&&!S.shipEdit)return'<div class="card col" style="gap:6px"><div class="between"><b class="s13">📦 받는 곳</b><button class="btn sm gray" style="padding:5px 10px;font-size:12px" onclick="S.shipEdit=1;render()">바꾸기</button></div><span style="font-size:14px;line-height:1.6"><b>'+esc(sh.name)+'</b> · '+esc(sh.tel)+'<br>'+esc(sh.addr)+(sh.addr2?' '+esc(sh.addr2):'')+(sh.memo?'<br><span class="small muted">요청: '+esc(sh.memo)+'</span>':'')+'</span></div>';
+ sh=sh||{};return'<div class="card col" style="gap:8px"><b class="s13">📦 받는 곳 (위뜨창고 관리자만 봐요)</b><input id="sh_n" maxlength="20" placeholder="받는 분 이름" value="'+esc(sh.name||'')+'"><input id="sh_t" maxlength="20" inputmode="tel" placeholder="휴대폰 번호 (010-0000-0000)" value="'+esc(sh.tel||'')+'"><input id="sh_a" maxlength="120" placeholder="주소 (도로명 주소)" value="'+esc(sh.addr||'')+'"><input id="sh_a2" maxlength="60" placeholder="상세 주소 (동·호수)" value="'+esc(sh.addr2||'')+'"><input id="sh_m" maxlength="60" placeholder="배송 요청 (선택, 예: 문 앞에 놓아 주세요)" value="'+esc(sh.memo||'')+'"><button class="btn sm" onclick="shipSave()">배송지 저장</button></div>'}
+function shipSave(cb){var g=function(i){var e=document.getElementById(i);return e?e.value.trim():''};api('shipSet',{ship:{name:g('sh_n'),tel:g('sh_t'),addr:g('sh_a'),addr2:g('sh_a2'),memo:g('sh_m')}}).then(function(r){if(r.ok){S.ship=r.ship;S.shipEdit=0;toast('배송지를 저장했어요');if(typeof cb==='function')cb();else render()}})}
+function needShipUI(){if(!S.ship||S.shipEdit){toast('받는 곳(배송지)을 먼저 저장해 주세요.');var e=document.getElementById('sh_n');if(e){e.scrollIntoView({block:'center'});e.focus()}return true}return false}
+
+// Pi 앱 결제 (세이프티 구매 · 나눔 택배비 공통)
+function piPay(b,o){if(!window.Pi){toast('Pi 브라우저에서 열어 주세요.');return}var label=b.textContent;b.disabled=true;b.textContent='Pi 지갑 승인 창을 여는 중…';
+ Pi.createPayment({amount:o.amount,memo:o.memo,metadata:{kind:o.kind,lid:o.lid}},{
+  onReadyForServerApproval:function(pid){api('payApprove',{paymentId:pid,id:o.lid})},
+  onReadyForServerCompletion:function(pid,txid){api('payComplete',{paymentId:pid,txid:txid}).then(function(r){if(r.ok&&r.order){S.stack=[];go('order',{oid:r.order.id,justPaid:1})}else{b.disabled=false;b.textContent='다시 시도하기'}})},
+  onCancel:function(pid){api('payCancel',{paymentId:pid,id:o.lid});b.disabled=false;b.textContent=label;toast('결제를 취소했어요.')},
+  onError:function(){b.disabled=false;b.textContent='다시 시도하기';toast('결제 중 문제가 생겼어요. 다시 시도해 주세요.')}})}
+
+// ===================== 세이프티 나눔 받기 (택배비만) =====================
+function nanumGo(id){if(needKyc())return;go('nanum',{id:id})}
+V.nanum=function(a){
+ $app.innerHTML=topBar('택배로 나눔 받기')+'<div class="pad muted">불러오는 중…</div>';
+ shipLoad(function(){api('nanumQuote',{id:a.id}).then(function(r){if(!r.ok){back();return}var q=r.quote,it=S.cur||{},skew=Date.now()-q.now;S.nPay=S.nPay||'pi';var enough=(r.bal||0)>=q.pts;
+  var opt=function(k,ic,t,sub,dis){var on=S.nPay===k;return'<button class="opt" '+(dis?'disabled ':'')+'style="background:'+(on?'#111':'#fff')+';color:'+(on?'#fff':'#111')+';text-align:left;'+(dis?'opacity:.45;':'')+'" onclick="S.nPay=\''+k+'\';render()"><span style="font-size:22px">'+ic+'</span><span class="col" style="gap:0;flex:1"><b style="font-size:15px">'+t+'</b><span class="small" style="color:'+(on?'#ccc':'#777')+'">'+sub+'</span></span>'+(on?'<b>✓</b>':'')+'</button>'};
+  $app.innerHTML=topBar('택배로 나눔 받기')+'<div class="pad col">'
+  +'<div class="row" style="padding:12px;border-radius:14px;background:#fdf0f5">'+(it.thumb?'<img class="thumb" style="width:60px;height:60px" src="'+esc(it.thumb)+'">':'<div class="thumb" style="width:60px;height:60px">'+IC.box+'</div>')+'<div class="col" style="gap:2px"><b>'+esc(it.title||'')+'</b><span class="s13"><span class="badge b-free">무료 나눔</span> 🛡️ 위뜨 창고에서 보관 중</span></div></div>'
+  +'<div class="row" style="align-items:flex-start">'+IC.bot+'<div class="col" style="gap:4px"><b class="small" style="color:#1e7a4f">위뜨세이프티</b><div class="bubble you" style="max-width:none">물건은 무료예요! <b>택배비 '+won(q.krw)+'</b>만 내 주시면 제가 창고에서 포장해서 보내 드릴게요.</div></div></div>'
+  +shipBox()
+  +'<b class="s13" style="margin-top:4px">택배비 결제 방법</b>'
+  +opt('pi','π','Pi로 내기 · '+piFmt(q.pi),won(q.krw)+' 기준 · <span id="ntm">10분 동안 이 금액 유지</span>')
+  +opt('pts','🪙','포인트로 내기 · '+q.pts+'P','내 포인트 '+(r.bal||0)+'P'+(enough?'':' · 포인트가 모자라요'),!enough)
+  +opt('card','💳','카드 · 현금','준비 중이에요',1)
+  +'<div class="soft s13" style="line-height:1.8">🚚 오전(12시 전) 신청은 <b>당일</b>, 오후 신청은 <b>다음 날</b> 보내요. 받은 뒤 <b>수령 확인</b>을 눌러 주세요.</div>'
+  +(TESTNET&&S.nPay==='pi'?'<div class="warn">'+IC.warn+'<span><b>테스트넷이에요.</b> 테스트 Pi(Test-π)로 결제돼요.</span></div>':'')
+  +'<button class="btn" id="nb" style="background:'+(S.nPay==='pi'?'#5B2EA6':'#111')+'">'+(S.nPay==='pi'?piFmt(q.pi)+' 결제하고 나눔 받기':q.pts+'P 쓰고 나눔 받기')+'</button></div>';
+  var tick=function(){var e=document.getElementById('ntm');if(!e)return;var L=Math.max(0,Math.round((q.exp-(Date.now()-skew))/1000));e.textContent=L>0?Math.floor(L/60)+':'+(L%60<10?'0':'')+L%60+' 동안 이 금액 유지':'시간이 지났어요 · 다시 열어 주세요'};tick();TIMER=setInterval(tick,1000);
+  document.getElementById('nb').onclick=function(){if(needShipUI())return;var b=this;
+   if(S.nPay==='pts'){if(!confirm(q.pts+'P를 써서 나눔을 받을까요?'))return;b.disabled=true;api('nanumPoints',{id:a.id}).then(function(x){if(x.ok){S.me.pts=(S.me.pts||0)-q.pts;S.nPay=null;S.stack=[];go('order',{oid:x.order.id,justPaid:1})}else b.disabled=false});return}
+   piPay(b,{amount:q.pi,memo:'위뜨 나눔 택배비: '+(it.title||''),kind:'nanum',lid:a.id})};
+ })});
+};
+
+function safeHero(){return'<div class="pad" style="padding-bottom:6px"><div class="col" style="gap:10px;padding:16px;border-radius:16px;background:#e3f4eb;color:#14532d"><b style="font-size:17px">🛡️ 내 물건, 본사에 맡기고 편하게 팔기</b>'
+ +'<div class="s13" style="line-height:1.85">① 내가 팔 가격을 적고 본사 창고로 보내요<br>② 본사가 검수하고 사진을 찍어 판매 여부를 알려 드려요<br>③ 동의하면 <b>중고·입점몰</b>에 🛡️ 표시를 달고 올려요 <span style="opacity:.7">(30일 무료 보관)</span><br>④ 팔리면 본사가 바로 출고, 구매 확정 후 정산해요</div>'
+ +'<button class="btn" style="background:#1e7a4f" onclick="if(!needKyc())go(\'safe\')">내 물건 맡기기 · 맡긴 물건 보기</button></div></div><div class="pad" style="padding:14px 20px 4px"><b>🛡️ 지금 판매 중인 세이프티 상품</b></div>'}
 // ===================== 위뜨창고 이용 안내 =====================
 function guideSeen(){try{return!!localStorage.getItem('wc_guide')}catch(e){return true}}
 function guideDone(){try{localStorage.setItem('wc_guide','1')}catch(e){}}
@@ -504,20 +548,20 @@ function gCard(o){
 V.guide=function(a){a=a||{};
  var hq=[
   {ic:'🏷️',name:'위뜨상품',one:'위뜨창고 본사가 직접 파는 상품',bg:'#f2efe6',bd:'#e6dfcc',rows:[['파는 곳','위뜨창고 본사'],['결제','앱 안에서 Pi로 바로 결제'],['배송','본사 창고에서 바로 발송'],['책임','위뜨창고가 책임져요']]},
-  {ic:'🛡️',name:'위뜨세이프티',one:'개인 거래를 본사가 대신 안전하게',bg:'#e3f4eb',bd:'#bfe3cf',rows:[['파는 분','물건을 본사 창고로 보내면 끝'],['본사','검수 → 사진 촬영 → 판매글 등록'],['사는 분','앱 안에서 Pi 결제, 오전 결제는 당일 발송'],['정산','구매 확정 후 판매자에게 정산'],['책임','위뜨창고가 검수·배송까지 책임져요']]}];
+  {ic:'🛡️',name:'위뜨세이프티',one:'중고·입점몰 상품에 붙는 본사 보증 표시',bg:'#e3f4eb',bd:'#bfe3cf',rows:[['파는 분','가격을 정해 본사 창고로 보내면 끝'],['본사','검수 → 사진 촬영 → 🛡️ 달고 판매글 등록'],['어디에','중고 · 입점몰 탭에 🛡️ 표시, 세이프티 탭에 모아보기'],['사는 분','앱 안에서 Pi 결제, 오전 결제는 당일 발송'],['정산','구매 확정 후 판매자에게 정산'],['책임','위뜨창고가 검수·배송까지 책임져요']]}];
  var nb=[
-  {ic:'🏬',name:'입점',one:'사업자 사장님들이 직접 파는 상품',bg:'#eef2ff',bd:'#d6defa',rows:[['파는 분','심사를 마친 사업자 사장님'],['올리기','사장님이 직접 상품 등록'],['결제','사장님 지갑으로 직접 Pi 결제'],['책임','판매 사업자가 책임져요']],tip:'사장님도 물건을 세이프티로 맡겨 팔 수 있어요.'},
+  {ic:'🏬',name:'입점몰',one:'사업자 사장님들이 직접 파는 상품',bg:'#eef2ff',bd:'#d6defa',rows:[['파는 분','심사를 마친 사업자 사장님'],['올리기','사장님이 직접 상품 등록'],['결제','사장님 지갑으로 직접 Pi 결제'],['책임','판매 사업자가 책임져요']],tip:'사장님도 물건을 세이프티로 맡겨 팔 수 있어요.'},
   {ic:'♻️',name:'중고',one:'이웃끼리 자유롭게 사고팔기',bg:'#fff4e0',bd:'#f3dfb8',rows:[['파는 분','KYC 인증을 마친 파이오니어 누구나'],['거래','직거래 또는 택배'],['결제','판매자 지갑으로 직접 Pi 송금'],['책임','거래 당사자끼리 (위뜨창고는 연결만)']],tip:'택배가 걱정되면 세이프티로 맡겨 안전하게 팔 수 있어요.'},
-  {ic:'🎁',name:'나눔',one:'필요한 이웃에게 무료로',bg:'#fdf0f5',bd:'#f3d3e0',rows:[['나누는 분','누구나'],['방법','채팅으로 약속해서 전달'],['비용','무료 (택배비는 서로 정해요)']],tip:'멀리 있는 이웃에게는 세이프티로 맡겨 대신 보내 드릴 수 있어요.'}];
+  {ic:'🎁',name:'나눔',one:'필요한 이웃에게 무료로',bg:'#fdf0f5',bd:'#f3d3e0',rows:[['나누는 분','누구나'],['방법','채팅으로 약속해서 직접 전달'],['비용','무료 (택배비는 서로 정해요)']],tip:'가까운 동네 이웃과 직접 만나서 나누는 게 가장 편해요.'}];
  $app.innerHTML=(a.first?'<div class="top" style="padding-left:20px"><h1>위뜨창고 이용 안내</h1></div>':topBar('위뜨창고 이용 안내'))
  +'<div class="pad col" style="gap:14px">'
- +'<div class="col" style="gap:8px;padding:20px 18px;border-radius:18px;background:#111;color:#fff"><img src="/logo-mark.png" alt="" style="width:44px;height:44px;border-radius:11px"><b style="font-size:21px;line-height:1.4">함께 맡기고, 사고팔고, 나누는<br>Pi 안심 창고 장터</b><span class="s13" style="color:#cfcfcf;line-height:1.6">탭은 5개지만, 딱 두 가지만 기억하세요.</span>'
- +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px"><div style="padding:10px;border-radius:12px;background:#1f3d2e"><b style="font-size:14px">🏢 본사가 책임</b><br><span class="small" style="color:#bfe3cf">위뜨상품 · 세이프티</span></div><div style="padding:10px;border-radius:12px;background:#2a2a2a"><b style="font-size:14px">🤝 이웃끼리 거래</b><br><span class="small" style="color:#ccc">입점 · 중고 · 나눔</span></div></div></div>'
+ +'<div class="col" style="gap:8px;padding:20px 18px;border-radius:18px;background:#111;color:#fff"><img src="/logo-mark.png" alt="" style="width:44px;height:44px;border-radius:11px"><b style="font-size:21px;line-height:1.4">함께 맡기고, 사고팔고, 나누는<br>Pi 안심 창고 장터</b><span class="s13" style="color:#cfcfcf;line-height:1.6">탭은 위뜨상품 · 입점몰 · 중고 · 나눔, 그리고 🛡️ 세이프티는 <b>본사가 책임지는 표시</b>예요.</span>'
+ +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px"><div style="padding:10px;border-radius:12px;background:#1f3d2e"><b style="font-size:14px">🏢 본사가 책임</b><br><span class="small" style="color:#bfe3cf">위뜨상품 · 🛡️ 표시 상품</span></div><div style="padding:10px;border-radius:12px;background:#2a2a2a"><b style="font-size:14px">🤝 이웃끼리 거래</b><br><span class="small" style="color:#ccc">입점몰 · 중고 · 나눔</span></div></div></div>'
  +'<div class="row" style="gap:8px;margin-top:6px"><span class="badge" style="background:#1e7a4f;color:#fff;padding:5px 10px;font-size:13px">🏢 본사가 책임져요</span></div>'+hq.map(gCard).join('')
- +'<div class="col" style="gap:8px;padding:14px 16px;border-radius:14px;background:#f7f7f7"><b class="s13">🛡️ 세이프티는 이렇게 진행돼요</b><div class="s13" style="line-height:1.9">① 판매자가 본사 창고로 발송<br>② 본사가 검수하고 사진 촬영<br>③ 세이프티 탭에 판매글 등록 <span class="muted">(30일 무료 보관)</span><br>④ 구매자가 앱에서 Pi 결제<br>⑤ 창고에서 바로 출고 <span class="muted">(오전 결제 당일 · 오후 결제 다음 날)</span><br>⑥ 구매 확정 → 판매자에게 정산</div></div>'
+ +'<div class="col" style="gap:8px;padding:14px 16px;border-radius:14px;background:#f7f7f7"><b class="s13">🛡️ 세이프티는 이렇게 진행돼요</b><div class="s13" style="line-height:1.9">① 판매자가 본사 창고로 발송<br>② 본사가 검수하고 사진 촬영<br>③ 중고·입점몰에 🛡️ 달고 판매글 등록 <span class="muted">(30일 무료 보관)</span><br>④ 구매자가 앱에서 Pi 결제<br>⑤ 창고에서 바로 출고 <span class="muted">(오전 결제 당일 · 오후 결제 다음 날)</span><br>⑥ 구매 확정 → 판매자에게 정산</div></div>'
  +'<div class="row" style="gap:8px;margin-top:6px"><span class="badge" style="background:#111;color:#fff;padding:5px 10px;font-size:13px">🤝 이웃끼리 거래해요</span></div>'+nb.map(gCard).join('')
  +'<div class="col" style="gap:6px;padding:14px 16px;border-radius:14px;border:1px solid #eee"><b class="s13">한눈에 비교</b><table style="width:100%;border-collapse:collapse;font-size:12.5px;text-align:center"><tr style="color:#666"><td></td><td style="padding:6px 2px">누가 팔아요</td><td>결제</td><td>책임</td></tr>'
- +[['🏷️ 위뜨상품','본사','앱 결제','본사'],['🛡️ 세이프티','개인 → 본사','앱 결제','본사'],['🏬 입점','사장님','직접 송금','사장님'],['♻️ 중고','개인','직접 송금','당사자'],['🎁 나눔','개인','무료','당사자']].map(function(r,i){return'<tr style="border-top:1px solid #eee'+(i<2?';background:#f3faf6':'')+'"><td style="padding:8px 2px;text-align:left;font-weight:700;white-space:nowrap">'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td><td style="font-weight:700;color:'+(i<2?'#1e7a4f':'#111')+'">'+r[3]+'</td></tr>'}).join('')+'</table></div>'
+ +[['🏷️ 위뜨상품','본사','앱 결제','본사'],['🛡️ 표시 상품','개인·사장님 → 본사','앱 결제','본사'],['🏬 입점몰','사장님','직접 송금','사장님'],['♻️ 중고','개인','직접 송금','당사자'],['🎁 나눔','개인','무료','당사자']].map(function(r,i){return'<tr style="border-top:1px solid #eee'+(i<2?';background:#f3faf6':'')+'"><td style="padding:8px 2px;text-align:left;font-weight:700;white-space:nowrap">'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td><td style="font-weight:700;color:'+(i<2?'#1e7a4f':'#111')+'">'+r[3]+'</td></tr>'}).join('')+'</table></div>'
  +'<div class="safe-note">'+IC.shield()+'<span>'+NOSEED+'</span></div>'
  +'<div class="soft s13" style="line-height:1.7"><b>더 알아보기</b><br>판매자 등급·후기, 포인트, 친구 초대 이벤트는 하단 <b>공지</b> 메뉴에서 볼 수 있어요.</div>'
  +'<button class="btn" onclick="home()">'+(a.first?'알겠어요, 시작할게요!':'홈으로')+'</button></div><div style="height:24px"></div>';
