@@ -104,6 +104,25 @@ function piApi(method, p, data) { // Render 환경변수 PI_API_KEY (Pi 포털�
 async function pts(uid) { return await getJ(P + 'pt:' + uid, { bal: 0, last: '', streak: 0, days: [] }) }
 async function addPts(uid, n, why) { const p = await pts(uid); p.bal = Math.max(0, (p.bal || 0) + n); p.log = [[kstDay(), n, why]].concat(p.log || []).slice(0, 30); await setJ(P + 'pt:' + uid, p); return p }
 
+// ---------- 등급 (거래 수 + 후기 별점 = 신뢰도) ----------
+const GRADES = [ // [이모지, 이름, 거래 수, 최소 평균 별점, 최소 후기 수]
+  ['🌰', '씨앗', 0, 0, 0], ['🌱', '새싹', 1, 0, 0], ['🌸', '꽃', 3, 3.5, 1], ['🪴', '화분', 5, 4.0, 2], ['🌳', '나무', 15, 4.3, 5], ['⛰️', '산', 40, 4.5, 15], ['🌲', '숲', 100, 4.7, 40]];
+function gradeOf(u) {
+  u = u || {}; const t = u.trades || 0, n = u.rvN || 0, avg = n ? Math.round((u.rvSum || 0) / n * 10) / 10 : 0;
+  let g = 0; for (let i = GRADES.length - 1; i >= 0; i--) { const G = GRADES[i]; if (t >= G[2] && (n === 0 && G[3] === 0 || n >= G[4] && (G[3] === 0 || avg >= G[3]))) { g = i; break } }
+  return { lv: g, emoji: GRADES[g][0], name: GRADES[g][1], trades: t, avg, n, warn: n >= 3 && avg < 3 };
+}
+// ---------- 친구 초대 ----------
+const REF_ME = 50, REF_NEW = 20;
+const refCode = (uid) => crypto.createHash('sha1').update('wc-ref:' + uid).digest('hex').slice(0, 7).toUpperCase();
+async function refPay(u) { // 초대받은 사람이 KYC 지갑까지 확인되면 한 번만 지급
+  if (!u.refBy || u.refPaid || !u.kyc || !u.wallet) return 0;
+  u.refPaid = now();
+  if ((await redis(['SET', P + 'refw:' + u.wallet, u.uid, 'NX'])) !== 'OK') return 0; // 같은 지갑은 한 번만
+  await addPts(u.refBy, REF_ME, '친구 초대'); await addPts(u.uid, REF_NEW, '초대 가입 선물');
+  await redis(['SADD', P + 'refs:' + u.refBy, u.uid]); stIncr('ref'); return REF_NEW;
+}
+
 // ---------- 통계 ----------
 const stIncr = (k) => { redis(['INCR', P + 'st:' + k + ':' + kstDay()]).catch(() => {}); redis(['INCR', P + 'st:' + k + ':all']).catch(() => {}) };
 
@@ -136,15 +155,17 @@ const API = {};
 
 // 로그인: 사용자 저장 + KYC(메인넷 지갑) 확인
 API.login = async (q, me) => {
-  let u = await user(me.uid) || { uid: me.uid, joined: now(), trades: 0 };
+  let u = await user(me.uid); const isNew = !u; if (!u) u = { uid: me.uid, joined: now(), trades: 0 };
+  if (isNew && q.ref) { const by = await redis(['GET', P + 'ref:' + txt(q.ref, 10).toUpperCase()]); if (by && by !== me.uid) u.refBy = by }
   u.name = me.name || u.name || '';
   const w = me.wallet || (isWallet(q.wallet) ? q.wallet : '');
   if (w && w !== u.wallet) { u.wallet = w; u.kycAt = 0 }
   if (u.wallet && (!u.kyc || now() - (u.kycAt || 0) > 864e5)) { u.kyc = await walletExists(u.wallet); u.kycAt = now() }
-  await setJ(P + 'u:' + me.uid, u);
+  const refGift = await refPay(u);
+  await setJ(P + 'u:' + me.uid, u); const code = refCode(me.uid); redis(['SET', P + 'ref:' + code, me.uid]).catch(() => {});
   redis(['SADD', P + 'st:login:' + kstDay(), me.uid]).catch(() => {});
   const m = await getJ(P + 'm:' + me.uid, null);
-  return { ok: true, uid: u.uid, name: u.name, wallet: u.wallet || '', kyc: !!u.kyc, admin: isAdmin(me), trades: u.trades || 0, merchant: m ? m.status : '', shopName: m && m.status === 'ok' ? m.shopName : '', pts: (await pts(me.uid)).bal || 0, warehouse: WAREHOUSE };
+  return { ok: true, uid: u.uid, name: u.name, wallet: u.wallet || '', kyc: !!u.kyc, admin: isAdmin(me), trades: u.trades || 0, merchant: m ? m.status : '', shopName: m && m.status === 'ok' ? m.shopName : '', pts: (await pts(me.uid)).bal || 0, warehouse: WAREHOUSE, grade: gradeOf(u), code, refGift, refBy: !!u.refBy, refCan: !u.refBy && now() - (u.joined || 0) < 7 * 864e5 };
 };
 async function needKyc(me) { const u = await user(me.uid); if (!u || !u.kyc) throw { code: 403, msg: 'KYC 인증(메인넷 지갑)이 확인된 분만 할 수 있어요.' }; return u }
 
@@ -166,7 +187,7 @@ API.list = async (q) => {
 API.item = async (q, me) => {
   const it = await getJ(P + 'l:' + txt(q.id, 20), null); if (!it) return { ok: false, msg: '글을 찾을 수 없어요.' };
   const photos = await getJ(P + 'ph:' + it.id, []); const s = await user(it.uid) || {};
-  const o = pubItem(it, true); o.photos = photos; o.sellerTrades = s.trades || 0; o.mine = !!me && me.uid === it.uid;
+  const o = pubItem(it, true); o.photos = photos; o.sellerTrades = s.trades || 0; o.grade = gradeOf(s); o.official = it.cat === 'wit'; o.mine = !!me && me.uid === it.uid;
   if (it.cat === 'shop') { const m = await getJ(P + 'm:' + it.uid, null); if (m) o.biz = { name: m.shopName, ceo: m.ceo, bizNo: m.bizNo, saleNo: m.saleNo, tel: m.tel, addr: m.addr } }
   return { ok: true, item: o };
 };
@@ -386,6 +407,55 @@ API.merchantApply = async (q, me) => {
 };
 API.merchantMe = async (q, me) => ({ ok: true, m: await getJ(P + 'm:' + me.uid, null) });
 
+// 친구 초대: 코드 직접 입력 (가입 7일 안, 한 번만)
+API.refSet = async (q, me) => {
+  const u = await user(me.uid); if (!u) throw { code: 400, msg: '먼저 로그인해 주세요.' };
+  if (u.refBy) throw { code: 400, msg: '이미 초대 코드를 넣었어요.' };
+  if (now() - (u.joined || 0) > 7 * 864e5) throw { code: 400, msg: '초대 코드는 가입 7일 안에만 넣을 수 있어요.' };
+  const by = await redis(['GET', P + 'ref:' + txt(q.code, 10).toUpperCase()]);
+  if (!by) throw { code: 400, msg: '없는 초대 코드예요. 다시 확인해 주세요.' };
+  if (by === me.uid) throw { code: 400, msg: '내 코드는 넣을 수 없어요.' };
+  u.refBy = by; const gift = await refPay(u); await setJ(P + 'u:' + me.uid, u);
+  return { ok: true, gift, wait: !gift && !u.refPaid };
+};
+API.refInfo = async (q, me) => ({ ok: true, code: refCode(me.uid), n: Number(await redis(['SCARD', P + 'refs:' + me.uid])) || 0, me: REF_ME, new: REF_NEW });
+
+// 후기: 거래가 끝난 구매자가 판매자에게 한 번
+const RV_TAGS = ['친절해요', '응답이 빨라요', '설명과 같아요', '상태가 좋아요', '포장이 꼼꼼해요', '시간 약속을 잘 지켜요'];
+API.review = async (q, me) => {
+  const o = await getJ(P + 'o:' + txt(q.oid, 20), null);
+  if (!o || o.buyer !== me.uid) throw { code: 403, msg: '내 구매 건만 후기를 쓸 수 있어요.' };
+  if (o.state !== 'done') throw { code: 400, msg: '거래가 끝난 뒤에 후기를 쓸 수 있어요.' };
+  if (o.reviewed) throw { code: 400, msg: '이미 후기를 남겼어요.' };
+  const stars = Math.round(Number(q.stars)); if (!(stars >= 1 && stars <= 5)) throw { code: 400, msg: '별점을 골라 주세요.' };
+  const tags = (Array.isArray(q.tags) ? q.tags : []).filter(t => RV_TAGS.indexOf(t) >= 0).slice(0, 4);
+  const rv = { oid: o.id, by: me.uid, byName: me.name || '', stars, tags, text: txtML(q.text, 200), title: o.title, method: o.method, at: now() };
+  o.reviewed = stars; await setJ(P + 'o:' + o.id, o);
+  await redis(['LPUSH', P + 'rv:' + o.seller, JSON.stringify(rv)]); await redis(['LTRIM', P + 'rv:' + o.seller, '0', '199']);
+  const s = await user(o.seller) || { uid: o.seller, trades: 0 }; s.rvN = (s.rvN || 0) + 1; s.rvSum = (s.rvSum || 0) + stars; s.rvTags = s.rvTags || {}; tags.forEach(t => { s.rvTags[t] = (s.rvTags[t] || 0) + 1 }); await setJ(P + 'u:' + o.seller, s);
+  await addPts(me.uid, 5, '후기 작성'); stIncr('rv');
+  return { ok: true, grade: gradeOf(s) };
+};
+// 판매자 프로필 (누구나 볼 수 있어요)
+API.profile = async (q, me) => {
+  const uid = txt(q.uid, 80) || (me && me.uid); const u = uid && await user(uid); if (!u) return { ok: false, msg: '사용자를 찾을 수 없어요.' };
+  const rvs = ((await redis(['LRANGE', P + 'rv:' + uid, '0', '29'])) || []).map(x => { try { const r = JSON.parse(x); return { stars: r.stars, tags: r.tags, text: r.text, title: r.title, at: r.at, byName: r.byName ? r.byName.slice(0, 2) + '**' : '' } } catch (e) { return null } }).filter(Boolean);
+  const ids = await listIds(P + 'my:' + uid, 0, 20); const items = (await mgetJ(ids.map(i => P + 'l:' + i))).filter(Boolean).map(it => pubItem(it));
+  const tags = Object.entries(u.rvTags || {}).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  return { ok: true, name: u.name, joined: u.joined, kyc: !!u.kyc, grade: gradeOf(u), tags, reviews: rvs, items, mine: !!me && me.uid === uid };
+};
+API.grades = async () => ({ ok: true, grades: GRADES, tags: RV_TAGS });
+
+// 공지사항
+const NOTICE_DEFAULT = [
+  { id: 'n1', pin: 1, at: 0, title: '💰 위뜨 포인트 모으는 법 · 쓰는 법', body: '■ 모으는 법\n· 매일 출석 +10P (7일 연속이면 +30P 보너스)\n· 구매 확정 +10P\n· 거래 후기 작성 +5P\n· 친구 초대 +50P (초대받은 친구도 +20P)\n\n■ 쓰는 곳 (차례로 열려요)\n· 위뜨세이프티 보관료 할인 (30일 무료 보관 이후)\n· 내 글 끌어올리기\n· AI 상품 스캔 자동 작성\n\n■ 꼭 알아 두세요\n· 포인트는 위뜨창고 안에서만 쓸 수 있어요.\n· 다른 사람에게 보내거나 현금·Pi로 바꿀 수 없어요.\n· 부정한 방법으로 모은 포인트는 회수될 수 있어요.' },
+  { id: 'n2', pin: 1, at: 0, title: '🎁 친구 초대 이벤트', body: '친구에게 위뜨창고를 알려 주세요!\n\n1. 출석·포인트 탭에서 내 초대 코드를 복사하거나 공유해요.\n2. 친구가 가입 7일 안에 초대 코드를 넣어요.\n3. 친구가 KYC 지갑 인증까지 마치면\n   → 나 +50P, 친구 +20P 바로 지급!\n\n· 같은 지갑으로는 한 번만 받을 수 있어요.\n· 내 코드를 내가 넣을 수는 없어요.\n· 여러 계정을 만드는 등 부정 참여는 포인트가 회수돼요.' },
+  { id: 'n3', pin: 1, at: 0, title: '🏅 판매자 등급 = 위뜨 신뢰도', body: '판매자 등급은 실제로 끝난 거래 수와 구매자 후기 별점으로 정해져요. 등급이 높을수록 믿고 거래할 수 있는 이웃이에요.\n\n🌰 씨앗 · 처음 시작\n🌱 새싹 · 거래 1회 이상\n🌸 꽃 · 거래 3회 + 별점 3.5 이상 (후기 1개 이상)\n🪴 화분 · 거래 5회 + 별점 4.0 이상 (후기 2개 이상)\n🌳 나무 · 거래 15회 + 별점 4.3 이상 (후기 5개 이상)\n⛰️ 산 · 거래 40회 + 별점 4.5 이상 (후기 15개 이상)\n🌲 숲 · 거래 100회 + 별점 4.7 이상 (후기 40개 이상)\n\n· 후기는 거래가 끝난 구매자만 한 번 쓸 수 있어요.\n· 후기 3개 이상에 평균 별점이 3.0보다 낮으면 ⚠️ 주의 표시가 붙어요.' },
+  { id: 'n4', pin: 0, at: 0, title: '🛡️ 위뜨세이프티 이용 안내', body: '■ 파는 분\n1. 내 거래 → 위뜨세이프티에서 보관 신청\n2. 창고 주소로 물건 보내기 (상자 안에 Pi 아이디 쪽지)\n3. 위뜨가 검수하고 사진을 찍어 가격·비용 안내\n4. 동의하면 입고, 30일 무료 보관\n5. 위뜨가 세이프티 탭에 올려 판매\n6. 구매자가 구매 확정하면 수수료를 뺀 금액을 정산\n\n■ 사는 분\n· 앱 안에서 Pi로 결제해요.\n· 오전 결제는 당일, 오후 결제는 다음 날 창고에서 바로 발송해요.\n· 물건을 받고 이상 없으면 구매 확정을 눌러 주세요.' },
+  { id: 'n5', pin: 0, at: 0, title: '⚠️ 안전 거래 수칙', body: '· 위뜨창고는 비밀구절(24단어)을 절대 묻지 않아요. 누가 요구하면 100% 사기예요.\n· 중고 직거래는 물건을 직접 확인한 뒤 송금해요.\n· 중고 택배 거래는 당사자끼리 하는 거래라 분실·파손을 위뜨창고가 책임지지 않아요. 걱정되면 위뜨세이프티 상품을 이용해 주세요.\n· 판매자 등급과 후기를 꼭 확인해요.\n· 이상한 글은 신고 버튼으로 알려 주세요.' }];
+async function notices() { return await getJ(P + 'notice', null) || NOTICE_DEFAULT }
+API.notices = async () => { const a = await notices(); return { ok: true, list: a.slice().sort((x, y) => (y.pin || 0) - (x.pin || 0) || (y.at || 0) - (x.at || 0)) } };
+
 API.report = async (q, me) => { await redis(['LPUSH', P + 'reports', JSON.stringify({ by: me.uid, id: txt(q.id, 20), why: txtML(q.why, 300), at: now() })]); await redis(['LTRIM', P + 'reports', '0', '499']); return { ok: true } };
 
 // ---------- 관리자 (ADMIN_USERS 에 적힌 Pi 아이디만) ----------
@@ -420,6 +490,12 @@ API.adminSafe = async (q, me) => {
   else throw { code: 400, msg: '알 수 없는 처리예요.' };
   await setJ(P + 'sf:' + sf.id, sf); return { ok: true };
 };
+API.adminNotice = async (q, me) => {
+  needAdmin(me); let a = await notices();
+  if (q.action === 'del') a = a.filter(n => n.id !== txt(q.id, 20));
+  else { const n = { id: rid(5), title: txt(q.title, 60), body: txtML(q.body, 3000), pin: q.pin ? 1 : 0, at: now() }; if (!n.title || !n.body) throw { code: 400, msg: '제목과 내용을 적어 주세요.' }; a.unshift(n) }
+  await setJ(P + 'notice', a.slice(0, 100)); return { ok: true };
+};
 API.adminSettle = async (q, me) => {
   needAdmin(me); const o = await getJ(P + 'o:' + txt(q.oid, 20), null); if (!o || o.payTo !== 'app') throw { code: 404, msg: '정산할 주문이 아니에요.' };
   o.settle = { status: 'done', amount: Number(q.amount) || 0, tx: txt(q.tx, 100), note: txt(q.note, 200), at: now() };
@@ -435,7 +511,7 @@ API.adminShip = async (q, me) => {
 };
 
 // ---------- 서버 ----------
-const OPEN = { list: 1, item: 1, rate: 1, payIncomplete: 1 }; // 로그인 없이 구경 가능
+const OPEN = { list: 1, item: 1, rate: 1, payIncomplete: 1, profile: 1, notices: 1, grades: 1 }; // 로그인 없이 구경 가능
 const BIG = { post: 2.5e6, merchantApply: 2.5e6, adminSafe: 2e6 };
 http.createServer(async (req, res) => {
   const url = req.url.split('?')[0];
@@ -468,7 +544,7 @@ if (env('localmem')) {
   const z = (k) => { if (!S.has(k)) S.set(k, new Map()); return S.get(k) };
   MEM = (c) => { const [cmd, k, ...a] = c.map(String); const C = cmd.toUpperCase();
     if (C === 'GET') return S.has(k) ? S.get(k) : null;
-    if (C === 'SET') { S.set(k, a[0]); return 'OK' }
+    if (C === 'SET') { if (a[1] === 'NX' && S.has(k)) return null; S.set(k, a[0]); return 'OK' }
     if (C === 'MGET') return [k, ...a].map(x => S.has(x) && typeof S.get(x) === 'string' ? S.get(x) : null);
     if (C === 'DEL') { [k, ...a].forEach(x => S.delete(x)); return 1 }
     if (C === 'INCR') { const v = Number(S.get(k) || 0) + 1; S.set(k, String(v)); return v }
