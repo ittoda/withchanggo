@@ -103,7 +103,8 @@ function topBar(title,right){return'<div class="top"><button class="ib" aria-lab
 function go(v,arg){S.stack.push([S.view,S.arg]);S.view=v;S.arg=arg;render();window.scrollTo(0,0)}
 function back(){var p=S.stack.pop();if(!p){S.view='home';S.arg=null}else{S.view=p[0];S.arg=p[1]}render()}
 function home(){S.stack=[];S.view='home';S.arg=null;render()}
-var TIMER=null,POLL=null;
+var TIMER=null,POLL=null,TESTNET=/testnet/.test(location.hostname);
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&S.view==='pay'&&S.payOpen&&S.arg&&S.payOpen===S.arg.id){var id=S.payOpen;S.payOpen=null;toast('입금을 확인하고 있어요…');setTimeout(function(){verify(id)},1500)}});
 function render(){clearInterval(TIMER);clearInterval(POLL);(V[S.view]||V.home)(S.arg)}
 var V={};
 
@@ -218,11 +219,15 @@ V.pay=function(a){
   +'<div class="card col" style="gap:8px"><span class="small muted">판매자 Pi 지갑 주소 ('+MN[q.method]+')</span><span class="mono" style="font-size:13px">'+esc(q.wallet)+'</span><div class="row"><button class="btn sm gray" onclick="copyTxt(\''+esc(q.wallet)+'\')">주소 복사</button><button class="btn sm gray" onclick="copyTxt(\''+esc(String(q.pi))+'\')">금액 복사</button></div></div>'
   +'<div class="warn">'+IC.warn+'<span>'+how+' 주소가 한 글자만 틀려도 되찾을 수 없어요. 위뜨창고는 Pi를 맡거나 대신 보내지 않아요.</span></div>'
   +'<div class="safe-note">'+IC.shield()+'<span>송금은 내 Pi 지갑 앱에서 직접 해요. '+NOSEED+'</span></div>'
-  +'<ol class="s13 muted" style="margin:0;padding-left:18px;line-height:1.8"><li>주소와 금액을 복사해요</li><li>Pi 앱 → 지갑 → 보내기에서 붙여넣고 보내요</li><li>돌아와서 아래 버튼을 눌러요</li></ol>'
-  +'<button class="btn" id="vf">보냈어요, 입금 확인하기</button></div>';
+  +(TESTNET?'<div class="warn">'+IC.warn+'<span><b>테스트넷이에요.</b> Pi 지갑을 <b>테스트넷(Test-π)</b>으로 바꿔서 보내 주세요. 진짜 Pi로 보내면 확인이 안 돼요.</span></div>':'')
+  +'<button class="btn" id="ow" style="background:#5B2EA6">Pi 지갑 열기 (주소 자동 복사)</button>'
+  +'<ol class="s13 muted" style="margin:0;padding-left:18px;line-height:1.8"><li>위 버튼을 누르면 주소가 복사되고 Pi 지갑이 열려요</li><li>보내기 → 주소 붙여넣기 → 금액 <b style="color:#111">'+piFmt(q.pi).replace(' π','')+'</b> 입력 → 보내기</li><li>위뜨창고로 돌아오면 자동으로 입금을 확인해요</li></ol>'
+  +'<button class="btn gray" id="vf">보냈어요, 입금 확인하기</button></div>';
   if(q.krw){var tick=function(){var L=Math.max(0,Math.round((q.exp-(Date.now()-skew))/1000)),m=Math.floor(L/60),s=L%60;var bar=document.getElementById('bar'),tm=document.getElementById('tm');if(!bar)return;bar.style.width=(L/6)+'%';bar.style.background=L>60?'#7BD3A3':'#FFC46B';
    tm.innerHTML=L>0?'이 금액은 <b style="font-size:15px;color:#7BD3A3">'+m+':'+(s<10?'0':'')+s+'</b> 동안 유지돼요. 시간 안에 보내 주세요.':'<span style="color:#FFC46B">시간이 지났어요. 이미 보냈다면 입금 확인을 눌러 주세요. 아직이면</span> <button class="btn sm white" style="padding:6px 10px;font-size:13px" onclick="render()">새 시세로 다시 계산</button>'};tick();TIMER=setInterval(tick,1000)}
   document.getElementById('vf').onclick=function(){verify(a.id)};
+  document.getElementById('ow').onclick=function(){var go2=function(){S.payOpen=a.id;try{window.location.href='pi://wallet.pinet.com'}catch(e){}setTimeout(function(){if(document.visibilityState==='visible'&&S.payOpen===a.id){toast('지갑이 안 열리면 Pi 앱에서 지갑을 직접 열어 주세요. 주소는 복사돼 있어요.')}},2500)};
+   (navigator.clipboard?navigator.clipboard.writeText(q.wallet):Promise.reject()).then(function(){toast('주소를 복사했어요');go2()}).catch(function(){prompt('주소를 길게 눌러 복사하세요',q.wallet);go2()})};
  });
 };
 function copyTxt(t){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){toast('복사했어요')}).catch(function(){prompt('길게 눌러 복사하세요',t)})}
