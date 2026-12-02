@@ -315,7 +315,7 @@ async function finishSafePay(pid, txid) {
   const o = { id: rid(6), lid: md.lid, title: it ? it.title : '', thumb: it ? it.thumb : '', buyer: p.user_uid, seller: it ? it.uid : '', sellerWallet: it ? it.wallet : '', pi: Number(p.amount), krw: qt ? qt.krw : 0,
     tx: (p.transaction && p.transaction.txid) || txid || '', payId: pid, payTo: 'app', method: 'safe', safe: it ? it.safe : '', state: 'paid', at: now(), tracking: '', settle: { status: 'wait' } };
   if ((await redis(['SET', P + 'payo:' + pid, o.id, 'NX'])) !== 'OK') { const id2 = await redis(['GET', P + 'payo:' + pid]); return await getJ(P + 'o:' + id2, null) }
-  await setJ(P + 'o:' + o.id, o);
+  await setJ(P + 'o:' + o.id, o); await redis(['ZADD', P + 'allo', String(o.at), o.id]);
   await redis(['ZADD', P + 'ob:' + o.buyer, String(o.at), o.id]); if (o.seller) await redis(['ZADD', P + 'os:' + o.seller, String(o.at), o.id]);
   await redis(['ZADD', P + 'ship', String(o.at), o.id]);
   if (it) { it.status = '예약중'; it.resv = o.buyer; await setJ(P + 'l:' + it.id, it) }
@@ -395,8 +395,9 @@ API.adminOverview = async (q, me) => {
   const oids = await redis(['ZREVRANGE', P + 'ship', '0', '99']) || [];
   const ships = (await mgetJ(oids.map(i => P + 'o:' + i))).filter(Boolean);
   for (const o of ships) { const u = await user(o.buyer); o.buyerName = u ? u.name : '' }
-  const sids2 = await redis(['ZREVRANGE', P + 'settle', '0', '99']) || [];
-  const settles = (await mgetJ(sids2.map(i => P + 'o:' + i))).filter(Boolean);
+  // 정산 대기: 정산 목록 + 전체 주문 + 관리자 본인 주문까지 살펴서 놓친 것 없이
+  const pool = new Set([].concat(await redis(['ZREVRANGE', P + 'settle', '0', '99']) || [], await redis(['ZREVRANGE', P + 'allo', '0', '199']) || [], await redis(['ZREVRANGE', P + 'ob:' + me.uid, '0', '99']) || [], await redis(['ZREVRANGE', P + 'os:' + me.uid, '0', '99']) || []));
+  const settles = (await mgetJ([...pool].map(i => P + 'o:' + i))).filter(o => o && o.payTo === 'app' && o.state === 'done' && !(o.settle && o.settle.status === 'done')).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   for (const o of settles) { const u = await user(o.seller); o.sellerName = u ? u.name : ''; o.sellerWallet = o.sellerWallet || (u && u.wallet) || '' }
   const reports = (await redis(['LRANGE', P + 'reports', '0', '49']) || []).map(x => { try { return JSON.parse(x) } catch (e) { return null } }).filter(Boolean);
   return { ok: true, merchants, safes, ships, settles, reports, warehouse: WAREHOUSE };

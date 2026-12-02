@@ -126,7 +126,7 @@ function login(){
  Pi.authenticate(['username','payments','wallet_address'],function(p){fetch('/api/payIncomplete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paymentId:p.identifier,txid:p.transaction&&p.transaction.txid})}).catch(function(){})}).then(function(a){
   S.token=a.accessToken;S.wallet=(a.user&&a.user.wallet_address)||'';
   return api('login',{wallet:S.wallet||localStorage.getItem('wc_wallet')||''});
- }).then(function(r){if(!r||!r.ok){if(b){b.disabled=false;b.lastChild.textContent='Pi로 로그인'}return}S.me=r;try{localStorage.setItem('wc_auto','1')}catch(e){}if(r.kyc&&pendGet()){S.stack=[];S.view='paycheck';S.arg=pendGet();render()}else{S.view='kyc';render()}})
+ }).then(function(r){if(!r||!r.ok){if(b){b.disabled=false;b.lastChild.textContent='Pi로 로그인'}return}S.me=r;try{localStorage.setItem('wc_auto','1');localStorage.setItem('wc_tok',S.token);localStorage.setItem('wc_name',r.name||'')}catch(e){}if(r.kyc&&pendGet()){S.stack=[];S.view='paycheck';S.arg=pendGet();render()}else{S.view='kyc';render()}})
  .catch(function(){toast('로그인이 취소됐어요.');if(b){b.disabled=false;b.lastChild.textContent='Pi로 로그인'}});
 }
 V.kyc=function(){
@@ -426,7 +426,11 @@ V.merchant=function(){
 };
 
 // ===================== 시작 =====================
-(function(){try{if(window.Pi)Pi.init({version:'2.0'})}catch(e){}render();try{if(localStorage.getItem('wc_auto')&&window.Pi)setTimeout(login,300)}catch(e){}})();
+(function(){try{if(window.Pi)Pi.init({version:'2.0'})}catch(e){}var tok=null;try{tok=localStorage.getItem('wc_tok')}catch(e){}
+ if(tok){S.token=tok;$app.innerHTML='<div class="pad muted" style="text-align:center;padding-top:40vh">위뜨창고 여는 중…</div>';
+  fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tok,wallet:localStorage.getItem('wc_wallet')||''})}).then(function(r){return r.json()}).then(function(r){
+   if(r&&r.ok){S.me=r;var p=pendGet();if(r.kyc&&p){S.view='paycheck';S.arg=p}else{S.view=location.hash==='#my'?'my':'home'}render()}else{try{localStorage.removeItem('wc_tok')}catch(e){}S.token='';render();if(window.Pi)setTimeout(login,300)}}).catch(function(){S.token='';render()});return}
+ render();try{if(localStorage.getItem('wc_auto')&&window.Pi)setTimeout(login,300)}catch(e){}})();
 </script>
 </body>
 </html>
