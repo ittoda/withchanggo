@@ -19,14 +19,15 @@ img{max-width:100%;border-radius:8px}.ph{width:70px;height:70px;object-fit:cover
 </style>
 </head>
 <body>
-<h1>위뜨창고 관리자</h1>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px"><div style="display:flex;align-items:center;gap:8px"><img src="/logo-mark.png" alt="" style="width:36px;height:36px;border-radius:9px"><h1 style="margin:0">위뜨창고 관리자</h1></div><a href="/" style="text-decoration:none;background:#111;color:#fff;font-weight:700;font-size:14px;padding:9px 12px;border-radius:9px;white-space:nowrap">🏠 위뜨창고로</a></div>
+<div id="who" style="display:none;margin:0 0 12px;padding:8px 12px;border-radius:10px;background:#E8590C;color:#fff;font-size:13px;font-weight:700">👑 관리자 전용 화면 · <span id="whoname"></span></div>
 <div id="a"><button id="lg">Pi로 로그인</button></div>
 <script>
 var T='',PH={};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function api(n,d){d=d||{};d.token=T;return fetch('/api/'+n,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(function(r){return r.json()}).then(function(j){if(j.ok===false&&j.msg)alert(j.msg);return j})}
 function day(t){return t?new Date(t+9*3600e3).toISOString().slice(0,16).replace('T',' '):''}
-document.getElementById('lg').onclick=function(){try{Pi.init({version:'2.0'})}catch(e){}Pi.authenticate(['username'],function(){}).then(function(a){T=a.accessToken;load()}).catch(function(){alert('Pi 브라우저에서 열어 주세요.')})};
+document.getElementById('lg').onclick=function(){try{Pi.init({version:'2.0'})}catch(e){}Pi.authenticate(['username'],function(){}).then(function(a){T=a.accessToken;var w=document.getElementById('who');w.style.display='block';document.getElementById('whoname').textContent=(a.user&&a.user.username)||'';load()}).catch(function(){alert('Pi 브라우저에서 열어 주세요.')})};
 var SF={pending:'신청',ok:'승인',no:'반려'},SS={requested:'보관 신청(도착 전)',arrived:'도착·검수 중',quoted:'견적 보냄',stored:'입고 완료',sold:'판매 완료',return:'반송 요청',returned:'반송 완료'},OS={paid:'입금 확인됨',packing:'포장 중',shipped:'발송됨',delivered:'도착',done:'거래 완료'};
 function load(){api('adminOverview').then(function(r){if(!r.ok){document.getElementById('a').innerHTML='<p>관리자만 볼 수 있어요. Render에 ADMIN_USERS 를 내 Pi 아이디로 넣어 주세요.</p>';return}
  var h='<p class="m">창고 주소(구매자·판매자에게 보이는 주소): '+esc(r.warehouse)+'</p>';
