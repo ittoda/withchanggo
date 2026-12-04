@@ -90,7 +90,7 @@ function piFmt(n){return (Math.round(n*100)/100).toLocaleString('ko-KR',{maximum
 function ago(t){var s=(Date.now()-t)/1000;if(s<60)return'방금';if(s<3600)return Math.floor(s/60)+'분 전';if(s<86400)return Math.floor(s/3600)+'시간 전';return Math.floor(s/86400)+'일 전'}
 function krwRate(n){return(n>=100?Math.round(n*10)/10:Math.round(n*100)/100).toLocaleString('ko-KR')+'원'}
 function srcName(s){return s==='CoinMarketCap'?'코인마켓캡':s==='CoinGecko'?'코인게코':s||'시세'}
-function hm(t){var d=new Date(t+9*3600e3);return d.toISOString().slice(11,16)}
+function hm(t){var d=new Date(t+9*3600e3);return(d.getUTCMonth()+1)+'월 '+d.getUTCDate()+'일 '+d.toISOString().slice(11,16)}
 function getRate(cb){if(S.rate&&Date.now()-S.rateAt<60e3){cb(S.rate);return}api('rate').then(function(x){if(x&&x.ok){S.rate=x;S.rateAt=Date.now()}cb(x&&x.ok?x:null)})}
 function rateFill(){getRate(function(x){var e=document.getElementById('rtl');if(!e)return;if(!x){e.innerHTML='<span class="muted">시세를 불러오지 못했어요</span>';return}
  var c=x.chg,cs=c==null||!isFinite(c)?'':' <b style="color:'+(c>=0?'#ff6b5e':'#7aa7ff')+'">'+(c>=0?'▲':'▼')+Math.abs(c).toFixed(2)+'%</b>';
