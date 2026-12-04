@@ -94,8 +94,8 @@ function hm(t){var d=new Date(t+9*3600e3);return(d.getUTCMonth()+1)+'월 '+d.get
 function getRate(cb){if(S.rate&&Date.now()-S.rateAt<60e3){cb(S.rate);return}api('rate').then(function(x){if(x&&x.ok){S.rate=x;S.rateAt=Date.now()}cb(x&&x.ok?x:null)})}
 function rateFill(){getRate(function(x){var e=document.getElementById('rtl');if(!e)return;if(!x){e.innerHTML='<span class="muted">시세를 불러오지 못했어요</span>';return}
  var c=x.chg,cs=c==null||!isFinite(c)?'':' <b style="color:'+(c>=0?'#ff6b5e':'#7aa7ff')+'">'+(c>=0?'▲':'▼')+Math.abs(c).toFixed(2)+'%</b>';
- e.innerHTML='<span style="color:#bbb">π 현재 시세</span> <b>1π = '+krwRate(x.krw)+'</b>'+cs+' <span style="color:#9a9a9a">· '+srcName(x.src)+' · '+hm(x.at)+'</span>'})}
-function rateBar(){return'<div id="rtl" class="s13" style="padding:7px 20px;background:#111;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="color:#bbb">π 현재 시세 불러오는 중…</span></div>'}
+ e.innerHTML='<span style="white-space:nowrap"><span style="color:#bbb">현재 시세</span> <b>1π = '+krwRate(x.krw)+'</b>'+cs+'</span><span style="white-space:nowrap;font-size:11.5px;color:#9a9a9a">'+hm(x.at)+' · '+srcName(x.src)+'</span>'})}
+function rateBar(){return'<div id="rtl" class="s13" style="padding:7px 16px 7px 20px;background:#111;color:#fff;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;line-height:1.4"><span style="color:#bbb">π 현재 시세 불러오는 중…</span></div>'}
 function piOfKrw(k){return S.rate&&S.rate.krw?Math.ceil(k/S.rate.krw*100)/100:0}
 function priceText(it){if(it.cat==='free')return'무료 나눔';if(it.mode!=='krw')return piFmt(it.price);var p=piOfKrw(it.price);return p?'약 '+piFmt(p):won(it.price)}
 function priceSub(it){if(it.cat==='free'||it.mode!=='krw'||!piOfKrw(it.price))return'';return' <span class="small muted" style="font-weight:500">'+won(it.price)+' 기준</span>'}
