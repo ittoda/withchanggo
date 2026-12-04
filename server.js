@@ -61,14 +61,47 @@ async function walletExists(w) {
   const r = await httpsJSON({ host: 'api.mainnet.minepi.com', path: '/accounts/' + w }); return r.code === 200; // KYC는 항상 메인넷 기준 (테스트넷 서비스에서도)
 }
 
-// ---------- 시세 (원화/Pi) ----------
-let RATE = { krw: 0, at: 0, src: '' };
+// ---------- 시세 (원화/Pi) : 코인마켓캡 기준 ----------
+// CMC_API_KEY(코인마켓캡 무료 API 키)가 있으면 공식 API, 없으면 코인마켓캡 공개 시세 → (둘 다 안 되면) CoinGecko → 관리자 고정 시세
+let RATE = { krw: 0, at: 0, src: '', chg: null, usd: 0 };
+const CMC_ID = env('cmcpiid') || '35697'; // 코인마켓캡의 Pi Network 번호
+const okKrw = (v) => v > 1 && v < 1e6;     // 엉뚱한 코인 값이 들어오지 않게
+async function cmcRate() {
+  const key = env('cmcapikey');
+  if (key) {
+    const h = { 'X-CMC_PRO_API_KEY': key, Accept: 'application/json', 'User-Agent': 'withchanggo' };
+    let r = await httpsJSON({ host: 'pro-api.coinmarketcap.com', path: '/v2/cryptocurrency/quotes/latest?id=' + CMC_ID + '&convert=KRW', headers: h });
+    let c = r.j && r.j.data && r.j.data[CMC_ID];
+    if (!c) { // 번호가 바뀌었으면 기호(PI)로 찾고 이름이 Pi인 것 중 순위가 가장 높은 것
+      r = await httpsJSON({ host: 'pro-api.coinmarketcap.com', path: '/v2/cryptocurrency/quotes/latest?symbol=PI&convert=KRW', headers: h });
+      const a = (r.j && r.j.data && r.j.data.PI) || [];
+      c = a.filter(x => /^pi( network)?$/i.test(String(x.name || '').trim())).sort((x, y) => (x.cmc_rank || 1e9) - (y.cmc_rank || 1e9))[0];
+    }
+    const q = c && c.quote && c.quote.KRW;
+    if (q && okKrw(Number(q.price))) return { krw: Number(q.price), chg: Number(q.percent_change_24h), src: 'CoinMarketCap' };
+  }
+  // 키가 없을 때: 코인마켓캡 사이트가 쓰는 공개 시세 (KRW 번호 2798)
+  const r = await httpsJSON({ host: 'api.coinmarketcap.com', path: '/data-api/v3/cryptocurrency/quote/latest?id=' + CMC_ID + '&convertId=2798', headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 withchanggo' } });
+  const d = r.j && r.j.data; const c = Array.isArray(d) ? d[0] : d && (d[CMC_ID] || d);
+  const qs = c && (c.quotes || c.quote); const q = Array.isArray(qs) ? (qs.find(x => String(x.name || x.symbol || '').toUpperCase() === 'KRW' || String(x.convertId) === '2798') || qs[0]) : qs && (qs.KRW || qs['2798']);
+  if (q && okKrw(Number(q.price))) return { krw: Number(q.price), chg: Number(q.percentChange24h != null ? q.percentChange24h : q.percent_change_24h), src: 'CoinMarketCap' };
+  return null;
+}
 async function rate() {
-  if (now() - RATE.at < 60e3 && RATE.krw) return RATE;
+  const fresh = RATE.src === 'CoinMarketCap' ? 5 * 60e3 : 60e3; // 코인마켓캡 무료 한도(월 1만 회) 안에서 5분마다
+  if (now() - RATE.at < fresh && RATE.krw) return RATE;
+  if (MEM && !env('localnet')) { RATE = { krw: Number(env('localrate')) || 173.4, chg: 1.2, at: now(), src: 'CoinMarketCap' }; return RATE } // 로컬 테스트
+  let v = null;
+  try { v = await cmcRate() } catch (e) { v = null }
+  if (!v) {
+    const r = await httpsJSON({ host: 'api.coingecko.com', path: '/api/v3/simple/price?ids=pi-network&vs_currencies=krw&include_24hr_change=true', headers: { 'User-Agent': 'withchanggo', Accept: 'application/json' } });
+    const g = r.j && r.j['pi-network']; if (g && okKrw(Number(g.krw))) v = { krw: Number(g.krw), chg: Number(g.krw_24h_change), src: 'CoinGecko' };
+  }
   const fixed = Number(env('pikrw')); // 비상용 고정 시세
-  const r = await httpsJSON({ host: 'api.coingecko.com', path: '/api/v3/simple/price?ids=pi-network&vs_currencies=krw', headers: { 'User-Agent': 'withchanggo', Accept: 'application/json' } });
-  const v = r.j && r.j['pi-network'] && Number(r.j['pi-network'].krw);
-  if (v > 0) RATE = { krw: v, at: now(), src: 'CoinGecko' }; else if (fixed > 0) RATE = { krw: fixed, at: now(), src: '관리자 설정' }; else if (MEM) RATE = { krw: 1000, at: now(), src: '테스트' };
+  if (v) RATE = { krw: v.krw, chg: isFinite(v.chg) ? Math.round(v.chg * 100) / 100 : null, at: now(), src: v.src };
+  else if (fixed > 0) RATE = { krw: fixed, chg: null, at: now(), src: '관리자 설정' };
+  else if (MEM) RATE = { krw: Number(env('localrate')) || 173.4, chg: 1.2, at: now(), src: 'CoinMarketCap' };
+  else if (now() - RATE.at > 30 * 60e3) RATE = { krw: 0, chg: null, at: 0, src: '' }; // 잠깐 끊기면 30분까지만 마지막 시세를 써요
   return RATE;
 }
 const piOf = (krw, r) => Math.ceil((krw / r) * 100) / 100; // 0.01π 단위 올림
@@ -130,9 +163,15 @@ const stIncr = (k) => { redis(['INCR', P + 'st:' + k + ':' + kstDay()]).catch(()
 const CATS = ['wit', 'safe', 'shop', 'used', 'free'];
 const KINDS = ['디지털기기', '가전', '가구·인테리어', '생활·주방', '의류', '잡화·뷰티', '스포츠·레저', '유아동', '도서·취미', '반려동물', '식물', '기타'];
 const STATUS = ['판매중', '예약중', '거래완료', '나눔중', '나눔완료'];
+const methodsOf = (it) => it.cat === 'wit' ? ['safe'] : (it.methods && it.methods.length ? it.methods : ['direct']); // 위뜨상품 = 앱 결제 + 본사 발송
+const RESV_MS = 30 * 60e3;
+function freeResv(it) { // 결제 창만 열고 떠난 경우: 30분 뒤 다시 판매중으로
+  if (it && it.status === '예약중' && it.resvPay && now() - (it.resvAt || 0) > RESV_MS) { it.status = it.cat === 'free' ? '나눔중' : '판매중'; it.resv = ''; it.resvPay = 0; return true }
+  return false;
+}
 function pubItem(it, full) {
-  if (!it) return null;
-  const o = { id: it.id, cat: it.cat, kind: it.kind || '기타', title: it.title, area: it.area, mode: it.mode, price: it.price, methods: it.methods, status: it.status, thumb: it.thumb, at: it.at, seller: it.sellerName, shop: it.shop || null, safe: !!it.safe };
+  if (!it) return null; freeResv(it);
+  const o = { id: it.id, cat: it.cat, kind: it.kind || '기타', title: it.title, area: it.area, mode: it.mode, price: it.price, methods: methodsOf(it), status: it.status, thumb: it.thumb, at: it.at, seller: it.sellerName, shop: it.shop || null, safe: !!it.safe };
   if (full) { o.desc = it.desc; o.uid = it.uid }
   return o;
 }
@@ -195,6 +234,7 @@ API.list = async (q) => {
 };
 API.item = async (q, me) => {
   const it = await getJ(P + 'l:' + txt(q.id, 20), null); if (!it) return { ok: false, msg: '글을 찾을 수 없어요.' };
+  if (freeResv(it)) await setJ(P + 'l:' + it.id, it);
   const photos = await getJ(P + 'ph:' + it.id, []); const s = await user(it.uid) || {};
   const o = pubItem(it, true); o.photos = photos; o.sellerTrades = s.trades || 0; o.grade = gradeOf(s); o.official = it.cat === 'wit'; o.mine = !!me && me.uid === it.uid;
   if (it.cat === 'shop') { const m = await getJ(P + 'm:' + it.uid, null); if (m) o.biz = { name: m.shopName, ceo: m.ceo, bizNo: m.bizNo, saleNo: m.saleNo, tel: m.tel, addr: m.addr } }
@@ -222,7 +262,7 @@ API.post = async (q, me) => {
   const it = Object.assign(old || { id: rid(5), uid: owner ? owner.uid : me.uid, at: now() }, {
     cat, shop, sellerName: owner ? owner.name : u.name, kind: KINDS.indexOf(d.kind) >= 0 ? d.kind : '기타', title: txt(d.title, 60), desc: txtML(d.desc, 2000), area: txt(d.area, 30),
     mode: free ? 'free' : (d.mode === 'pi' ? 'pi' : 'krw'), price: free ? 0 : Math.max(0, Math.round(Number(d.price) * 100) / 100 || 0),
-    methods: sf ? ['safe'] : ['direct', 'parcel'].filter(m => (d.methods || []).indexOf(m) >= 0), wallet: owner ? owner.wallet : u.wallet
+    methods: sf || cat === 'wit' ? ['safe'] : ['direct', 'parcel'].filter(m => (d.methods || []).indexOf(m) >= 0), wallet: owner ? owner.wallet : u.wallet
   });
   if (sf) it.postedBy = me.uid;
   if (!it.title) throw { code: 400, msg: '제목을 적어 주세요.' };
@@ -276,23 +316,25 @@ API.threads = async (q, me) => {
   return { ok: true, threads: out };
 };
 
-API.rate = async () => { const r = await rate(); return { ok: !!r.krw, krw: r.krw, at: r.at, src: r.src } };
+API.rate = async () => { const r = await rate(); return { ok: !!r.krw, krw: r.krw, at: r.at, src: r.src, chg: r.chg } };
 
 // 구매: 10분 고정 금액 + 판매자 주소
 API.quote = async (q, me) => {
   const u = await needKyc(me); const it = await getJ(P + 'l:' + txt(q.id, 20), null); if (!it) throw { code: 404, msg: '글을 찾을 수 없어요.' };
+  if (freeResv(it)) await setJ(P + 'l:' + it.id, it);
   if (it.uid === me.uid) throw { code: 400, msg: '내 물건은 살 수 없어요.' };
   if (it.cat === 'free') throw { code: 400, msg: '나눔은 채팅으로 약속을 잡아 주세요.' };
   if (it.status !== '판매중' && !(it.status === '예약중' && it.resv === me.uid)) throw { code: 400, msg: '지금은 살 수 없는 상태예요 (' + it.status + ').' };
-  const method = (it.methods || []).indexOf(q.method) >= 0 ? q.method : it.methods[0];
+  const ms = methodsOf(it), method = ms.indexOf(q.method) >= 0 ? q.method : ms[0];
   const old = await getJ(P + 'q:' + it.id + ':' + me.uid, null);
   if (old && old.method === method && (it.mode === 'pi' ? now() - old.start < 40 * 60e3 : now() < old.exp))
-    return { ok: true, quote: { pi: old.pi, krw: old.krw, rate: old.rate, exp: old.exp, now: now(), wallet: it.wallet, method, memo: 'WITH-' + it.id, reused: true } };
+    return { ok: true, quote: { pi: old.pi, krw: old.krw, rate: old.rate, src: old.src || '', exp: old.exp, now: now(), wallet: it.wallet, method, memo: 'WITH-' + it.id, reused: true } };
   let pi = it.price, krw = 0, rt = null;
-  if (it.mode === 'krw') { rt = await rate(); if (!rt.krw) throw { code: 503, msg: '시세를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.' }; krw = it.price; pi = piOf(it.price, rt.krw) }
-  const qt = { lid: it.id, buyer: me.uid, buyerWallet: u.wallet, seller: it.uid, sellerWallet: it.wallet, pi, krw, rate: rt ? rt.krw : 0, method, start: now(), exp: now() + QUOTE_MS };
+  rt = await rate();
+  if (it.mode === 'krw') { if (!rt.krw) throw { code: 503, msg: '시세를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.' }; krw = it.price; pi = piOf(it.price, rt.krw) }
+  const qt = { lid: it.id, buyer: me.uid, buyerWallet: u.wallet, seller: it.uid, sellerWallet: it.wallet, pi, krw, rate: rt.krw || 0, src: rt.src || '', method, start: now(), exp: now() + QUOTE_MS };
   await redis(['SET', P + 'q:' + it.id + ':' + me.uid, JSON.stringify(qt), 'PX', String(2 * 3600e3)]);
-  return { ok: true, quote: { pi, krw, rate: qt.rate, exp: qt.exp, now: now(), wallet: it.wallet, method, memo: 'WITH-' + it.id } };
+  return { ok: true, quote: { pi, krw, rate: qt.rate, src: qt.src, exp: qt.exp, now: now(), wallet: it.wallet, method, memo: 'WITH-' + it.id } };
 };
 
 // 입금 확인: 구매자 지갑 → 판매자 지갑, 고정 금액 이상, 고정 시작 이후
@@ -301,18 +343,19 @@ API.verify = async (q, me) => {
   if (!qt) { // 견적이 사라졌어도 Pi 고정가 글이면 최근 24시간 송금을 찾아봐요
     const it0 = await getJ(P + 'l:' + txt(q.id, 20), null); const u0 = await user(me.uid);
     if (!it0 || it0.mode !== 'pi' || !u0) throw { code: 404, msg: '구매 정보가 없어요. 구매하기를 다시 눌러 주세요.' };
-    const m0 = (it0.methods || []).indexOf(q.method) >= 0 ? q.method : it0.methods[0];
+    const ms0 = methodsOf(it0), m0 = ms0.indexOf(q.method) >= 0 ? q.method : ms0[0];
     qt = { lid: it0.id, buyer: me.uid, buyerWallet: u0.wallet, seller: it0.uid, sellerWallet: it0.wallet, pi: it0.price, krw: 0, method: m0, start: now() - 24 * 3600e3, exp: now() };
   }
   const p = await findPayment(qt.sellerWallet, qt.buyerWallet, qt.pi, qt.start);
   if (!p) return { ok: true, found: false, expired: now() > qt.exp };
   if ((await redis(['SADD', P + 'txused', p.tx])) !== 1 && !MEM) return { ok: true, found: false };
   const it = await getJ(P + 'l:' + qt.lid, null);
-  const o = { id: rid(6), from: p.from, lid: qt.lid, title: it ? it.title : '', thumb: it ? it.thumb : '', buyer: qt.buyer, seller: qt.seller, pi: p.amount, krw: qt.krw, tx: p.tx, method: qt.method, safe: it && qt.method === 'safe' ? it.safe : '', state: qt.method === 'safe' ? 'paid' : qt.method === 'parcel' ? 'paid' : 'done', at: now(), tracking: '' };
-  await setJ(P + 'o:' + o.id, o);
+  const rt = qt.rate || (await rate()).krw || 0; // 받은 날의 시세 (정산 장부용)
+  const o = { id: rid(6), from: p.from, lid: qt.lid, title: it ? it.title : '', thumb: it ? it.thumb : '', buyer: qt.buyer, seller: qt.seller, pi: p.amount, krw: qt.krw, rate: rt, krwVal: Math.round(p.amount * rt), tx: p.tx, method: qt.method, payTo: 'seller', safe: it && qt.method === 'safe' ? it.safe : '', state: qt.method === 'safe' ? 'paid' : qt.method === 'parcel' ? 'paid' : 'done', at: now(), tracking: '' };
+  await setJ(P + 'o:' + o.id, o); await redis(['ZADD', P + 'allo', String(o.at), o.id]);
   await redis(['ZADD', P + 'ob:' + o.buyer, String(o.at), o.id]); await redis(['ZADD', P + 'os:' + o.seller, String(o.at), o.id]);
   if (o.method === 'safe') await redis(['ZADD', P + 'ship', String(o.at), o.id]);
-  if (it) { it.status = o.state === 'done' ? '거래완료' : '예약중'; it.resv = o.buyer; await setJ(P + 'l:' + it.id, it) }
+  if (it) { it.status = o.state === 'done' ? '거래완료' : '예약중'; it.resv = o.buyer; it.resvPay = 0; await setJ(P + 'l:' + it.id, it) }
   if (o.state === 'done') await tradeDone(o);
   await redis(['DEL', P + 'q:' + qt.lid + ':' + me.uid]); stIncr('paid');
   return { ok: true, found: true, order: o };
@@ -340,6 +383,7 @@ API.shipSet = async (q, me) => { const sh = cleanShip(q.ship); if (!sh) throw { 
 async function needShip(uid) { const u = await user(uid); if (!u || !u.ship) throw { code: 400, msg: '배송지를 먼저 적어 주세요.' }; return u.ship }
 async function nanumItem(lid, me) {
   const it = await getJ(P + 'l:' + txt(lid, 20), null);
+  if (it && freeResv(it)) await setJ(P + 'l:' + it.id, it);
   if (!it || it.cat !== 'free' || !it.safe) throw { code: 404, msg: '세이프티 나눔 물건이 아니에요.' };
   if (it.uid === me.uid) throw { code: 400, msg: '내가 맡긴 나눔이에요.' };
   if (it.status !== '나눔중' && !(it.status === '예약중' && it.resv === me.uid)) throw { code: 400, msg: '이미 다른 분이 신청했어요.' };
@@ -349,11 +393,11 @@ async function nanumItem(lid, me) {
 API.nanumQuote = async (q, me) => {
   if (!NANUM_SAFE) throw { code: 400, msg: '세이프티 나눔은 이벤트 때 열려요.' }; await needKyc(me); const it = await nanumItem(q.id, me);
   const old = await getJ(P + 'q:' + it.id + ':' + me.uid, null);
-  if (old && old.method === 'nanum' && now() < old.exp) return { ok: true, quote: { pi: old.pi, krw: SHIP_KRW, pts: SHIP_PTS, exp: old.exp, now: now() }, bal: (await pts(me.uid)).bal || 0 };
+  if (old && old.method === 'nanum' && now() < old.exp) return { ok: true, quote: { pi: old.pi, krw: SHIP_KRW, pts: SHIP_PTS, rate: old.rate, src: old.src || '', exp: old.exp, now: now() }, bal: (await pts(me.uid)).bal || 0 };
   const rt = await rate(); if (!rt.krw) throw { code: 503, msg: '시세를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.' };
-  const qt = { lid: it.id, buyer: me.uid, seller: it.uid, pi: piOf(SHIP_KRW, rt.krw), krw: SHIP_KRW, rate: rt.krw, method: 'nanum', start: now(), exp: now() + QUOTE_MS };
+  const qt = { lid: it.id, buyer: me.uid, seller: it.uid, pi: piOf(SHIP_KRW, rt.krw), krw: SHIP_KRW, rate: rt.krw, src: rt.src, method: 'nanum', start: now(), exp: now() + QUOTE_MS };
   await redis(['SET', P + 'q:' + it.id + ':' + me.uid, JSON.stringify(qt), 'PX', String(2 * 3600e3)]);
-  return { ok: true, quote: { pi: qt.pi, krw: SHIP_KRW, pts: SHIP_PTS, exp: qt.exp, now: now() }, bal: (await pts(me.uid)).bal || 0 };
+  return { ok: true, quote: { pi: qt.pi, krw: SHIP_KRW, pts: SHIP_PTS, rate: qt.rate, src: qt.src, exp: qt.exp, now: now() }, bal: (await pts(me.uid)).bal || 0 };
 };
 async function makeShipOrder(it, buyer, extra) { // 세이프티 발송 주문 (구매·나눔 공통)
   const bu = await user(buyer) || {};
@@ -361,7 +405,7 @@ async function makeShipOrder(it, buyer, extra) { // 세이프티 발송 주문 (
   await setJ(P + 'o:' + o.id, o); await redis(['ZADD', P + 'allo', String(o.at), o.id]);
   await redis(['ZADD', P + 'ob:' + o.buyer, String(o.at), o.id]); if (o.seller) await redis(['ZADD', P + 'os:' + o.seller, String(o.at), o.id]);
   await redis(['ZADD', P + 'ship', String(o.at), o.id]);
-  it.status = '예약중'; it.resv = buyer; await setJ(P + 'l:' + it.id, it);
+  it.status = '예약중'; it.resv = buyer; it.resvPay = 0; await setJ(P + 'l:' + it.id, it);
   await redis(['DEL', P + 'q:' + it.id + ':' + buyer]); stIncr('paid');
   return o;
 }
@@ -370,7 +414,7 @@ API.nanumPoints = async (q, me) => {
   if (!NANUM_SAFE) throw { code: 400, msg: '세이프티 나눔은 이벤트 때 열려요.' }; await needKyc(me); await needShip(me.uid); const it = await nanumItem(q.id, me);
   const p = await pts(me.uid); if ((p.bal || 0) < SHIP_PTS) throw { code: 400, msg: '포인트가 모자라요. (' + SHIP_PTS + 'P 필요)' };
   await addPts(me.uid, -SHIP_PTS, '나눔 택배비');
-  const o = await makeShipOrder(it, me.uid, { nanum: 1, payBy: 'pts', pts: SHIP_PTS, pi: 0, krw: SHIP_KRW, tx: '', payTo: 'pts', settle: { status: 'none' } });
+  const o = await makeShipOrder(it, me.uid, { nanum: 1, payBy: 'pts', pts: SHIP_PTS, pi: 0, krw: SHIP_KRW, rate: 0, krwVal: 0, tx: '', payTo: 'pts', settle: { status: 'none' } });
   return { ok: true, order: o };
 };
 
@@ -379,12 +423,14 @@ API.payApprove = async (q, me) => {
   const p = await piApi('GET', '/payments/' + encodeURIComponent(pid));
   if (!p) throw { code: 503, msg: '결제 정보를 불러오지 못했어요. 잠시 후 다시 해 주세요.' };
   const qt = await getJ(P + 'q:' + lid + ':' + me.uid, null); const it = await getJ(P + 'l:' + lid, null);
+  if (it && freeResv(it)) await setJ(P + 'l:' + it.id, it);
   const md = p.metadata || {}; await needShip(me.uid);
+  if (qt && qt.krw && now() > qt.exp + 60e3) throw { code: 400, msg: '금액 유지 시간(10분)이 지났어요. 새 시세로 다시 계산해 주세요.' };
   const nanum = md.kind === 'nanum';
   if (p.user_uid !== me.uid || md.lid !== lid || (md.kind !== 'safe' && !nanum) || !qt || qt.method !== (nanum ? 'nanum' : 'safe') || !it || it.status !== (nanum ? '나눔중' : '판매중') || (nanum && !(it.cat === 'free' && it.safe)) || Number(p.amount) + 1e-7 < qt.pi)
     throw { code: 400, msg: '결제 정보가 맞지 않아요. 다시 시도해 주세요.' };
   if (!(await piApi('POST', '/payments/' + encodeURIComponent(pid) + '/approve'))) throw { code: 503, msg: '결제 승인에 실패했어요.' };
-  it.status = '예약중'; it.resv = me.uid; await setJ(P + 'l:' + it.id, it); // 결제 중 다른 사람이 못 사게
+  it.status = '예약중'; it.resv = me.uid; it.resvPay = 1; it.resvAt = now(); await setJ(P + 'l:' + it.id, it); // 결제 중 다른 사람이 못 사게 (30분 뒤 자동 풀림)
   return { ok: true };
 };
 async function finishSafePay(pid, txid) {
@@ -393,20 +439,21 @@ async function finishSafePay(pid, txid) {
   if (!(p.status && p.status.developer_completed)) { const tx = txid || (p.transaction && p.transaction.txid); if (!tx) return null; if (!(await piApi('POST', '/payments/' + encodeURIComponent(pid) + '/complete', { txid: tx }))) return null }
   const exist = await redis(['GET', P + 'payo:' + pid]); if (exist) return await getJ(P + 'o:' + exist, null);
   const it = await getJ(P + 'l:' + md.lid, null); const qt = await getJ(P + 'q:' + md.lid + ':' + p.user_uid, null);
-  const o = { id: rid(6), lid: md.lid, title: it ? it.title : '', thumb: it ? it.thumb : '', buyer: p.user_uid, seller: it ? it.uid : '', sellerWallet: it ? it.wallet : '', pi: Number(p.amount), krw: qt ? qt.krw : 0,
-    tx: (p.transaction && p.transaction.txid) || txid || '', payId: pid, payTo: 'app', method: 'safe', safe: it ? it.safe : '', state: 'paid', at: now(), tracking: '', settle: { status: nanum ? 'none' : 'wait' }, ship: ((await user(p.user_uid)) || {}).ship || null };
+  const wit = !!(it && it.cat === 'wit'), rt = (qt && qt.rate) || (await rate()).krw || 0;
+  const o = { id: rid(6), lid: md.lid, title: it ? it.title : '', thumb: it ? it.thumb : '', buyer: p.user_uid, seller: it ? it.uid : '', sellerWallet: it ? it.wallet : '', pi: Number(p.amount), krw: qt ? qt.krw : 0, rate: rt, krwVal: Math.round(Number(p.amount) * rt),
+    tx: (p.transaction && p.transaction.txid) || txid || '', payId: pid, payTo: 'app', method: 'safe', safe: it ? it.safe : '', wit: wit ? 1 : 0, state: 'paid', at: now(), tracking: '', settle: { status: nanum || wit ? 'none' : 'wait' }, ship: ((await user(p.user_uid)) || {}).ship || null };
   if (nanum) { o.nanum = 1; o.payBy = 'pi' }
   if ((await redis(['SET', P + 'payo:' + pid, o.id, 'NX'])) !== 'OK') { const id2 = await redis(['GET', P + 'payo:' + pid]); return await getJ(P + 'o:' + id2, null) }
   await setJ(P + 'o:' + o.id, o); await redis(['ZADD', P + 'allo', String(o.at), o.id]);
   await redis(['ZADD', P + 'ob:' + o.buyer, String(o.at), o.id]); if (o.seller) await redis(['ZADD', P + 'os:' + o.seller, String(o.at), o.id]);
   await redis(['ZADD', P + 'ship', String(o.at), o.id]);
-  if (it) { it.status = '예약중'; it.resv = o.buyer; await setJ(P + 'l:' + it.id, it) }
+  if (it) { it.status = '예약중'; it.resv = o.buyer; it.resvPay = 0; await setJ(P + 'l:' + it.id, it) }
   await redis(['DEL', P + 'q:' + md.lid + ':' + p.user_uid]); stIncr('paid');
   return o;
 }
 API.payComplete = async (q, me) => { const o = await finishSafePay(txt(q.paymentId, 100), q.txid && txt(q.txid, 100)); if (!o) throw { code: 400, msg: '결제 완료 처리에 실패했어요. 잠시 후 다시 열어 주세요.' }; return { ok: true, order: o } };
 API.payIncomplete = async (q) => { const o = await finishSafePay(txt(q.paymentId, 100), q.txid && txt(q.txid, 100)); return { ok: !!o, order: o } };
-API.payCancel = async (q, me) => { const it = await getJ(P + 'l:' + txt(q.id, 20), null); if (it && it.status === '예약중' && it.resv === me.uid && !(await redis(['GET', P + 'payo:' + txt(q.paymentId, 100)]))) { it.status = it.cat === 'free' ? '나눔중' : '판매중'; it.resv = ''; await setJ(P + 'l:' + it.id, it) } return { ok: true } };
+API.payCancel = async (q, me) => { const it = await getJ(P + 'l:' + txt(q.id, 20), null); if (it && it.status === '예약중' && it.resv === me.uid && !(await redis(['GET', P + 'payo:' + txt(q.paymentId, 100)]))) { it.status = it.cat === 'free' ? '나눔중' : '판매중'; it.resv = ''; it.resvPay = 0; await setJ(P + 'l:' + it.id, it) } return { ok: true } };
 
 API.orders = async (q, me) => {
   const b = await redis(['ZREVRANGE', P + 'ob:' + me.uid, '0', '49']) || [], s = await redis(['ZREVRANGE', P + 'os:' + me.uid, '0', '49']) || [];
@@ -420,7 +467,7 @@ API.parcel = async (q, me) => { // 개인 택배: 판매자가 송장번호 입�
 API.confirm = async (q, me) => { // 구매 확정
   const o = await getJ(P + 'o:' + txt(q.oid, 20), null); if (!o || o.buyer !== me.uid) throw { code: 403, msg: '내 구매 건이 아니에요.' };
   if (o.state === 'done') return { ok: true };
-  o.state = 'done'; o.doneAt = now(); if (o.payTo === 'app' && !o.nanum) { o.settle = { status: 'todo' }; await redis(['ZADD', P + 'settle', String(now()), o.id]) } await setJ(P + 'o:' + o.id, o);
+  o.state = 'done'; o.doneAt = now(); if (o.payTo === 'app' && !o.nanum && !o.wit) { o.settle = { status: 'todo' }; await redis(['ZADD', P + 'settle', String(now()), o.id]) } await setJ(P + 'o:' + o.id, o);
   const it = await getJ(P + 'l:' + o.lid, null); if (it) { it.status = o.nanum ? '나눔완료' : '거래완료'; await setJ(P + 'l:' + it.id, it) }
   if (o.safe) { const sf = await getJ(P + 'sf:' + o.safe, null); if (sf) { sf.status = 'sold'; await setJ(P + 'sf:' + sf.id, sf) } }
   await redis(['ZREM', P + 'ship', o.id]); await tradeDone(o); return { ok: true };
@@ -528,7 +575,7 @@ API.adminOverview = async (q, me) => {
   for (const o of ships) { const u = await user(o.buyer); o.buyerName = u ? u.name : '' }
   // 정산 대기: 정산 목록 + 전체 주문 + 관리자 본인 주문까지 살펴서 놓친 것 없이
   const pool = new Set([].concat(await redis(['ZREVRANGE', P + 'settle', '0', '99']) || [], await redis(['ZREVRANGE', P + 'allo', '0', '199']) || [], await redis(['ZREVRANGE', P + 'ob:' + me.uid, '0', '99']) || [], await redis(['ZREVRANGE', P + 'os:' + me.uid, '0', '99']) || []));
-  const settles = (await mgetJ([...pool].map(i => P + 'o:' + i))).filter(o => o && o.payTo === 'app' && !o.nanum && o.state === 'done' && !(o.settle && o.settle.status === 'done')).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+  const settles = (await mgetJ([...pool].map(i => P + 'o:' + i))).filter(o => o && o.payTo === 'app' && !o.nanum && !o.wit && o.state === 'done' && !(o.settle && o.settle.status === 'done')).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   for (const o of settles) { const u = await user(o.seller); o.sellerName = u ? u.name : ''; o.sellerWallet = o.sellerWallet || (u && u.wallet) || '' }
   const reports = (await redis(['LRANGE', P + 'reports', '0', '49']) || []).map(x => { try { return JSON.parse(x) } catch (e) { return null } }).filter(Boolean);
   return { ok: true, merchants, safes, ships, settles, reports, warehouse: WAREHOUSE, nanumSafe: NANUM_SAFE };
@@ -552,9 +599,47 @@ API.adminNotice = async (q, me) => {
   else { const n = { id: rid(5), title: txt(q.title, 60), body: txtML(q.body, 3000), pin: q.pin ? 1 : 0, at: now() }; if (!n.title || !n.body) throw { code: 400, msg: '제목과 내용을 적어 주세요.' }; a.unshift(n) }
   await setJ(P + 'notice', a.slice(0, 100)); return { ok: true };
 };
+// 📒 정산 장부: 한 달 동안 받은 Pi · 그날 시세 · 원화 가치 · 판매자 정산 · 위뜨 수익
+API.adminLedger = async (q, me) => {
+  needAdmin(me);
+  const kmon = (t) => new Date((t || 0) + 9 * 3600e3).toISOString().slice(0, 7), month = /^\d{4}-\d{2}$/.test(q.month || '') ? q.month : kmon(now());
+  const lists = await Promise.all([['allo', 2999], ['settle', 999], ['ship', 999], ['ob:' + me.uid, 499], ['os:' + me.uid, 499]].map(([k, n]) => redis(['ZREVRANGE', P + k, '0', String(n)])));
+  const ids = [...new Set([].concat(...lists.map(a => a || [])))];
+  const all = (await mgetJ(ids.map(i => P + 'o:' + i))).filter(Boolean);
+  const months = [...new Set(all.map(o => kmon(o.at)).concat([kmon(now()), month]))].sort().reverse();
+  const os = all.filter(o => kmon(o.at) === month).sort((a, b) => b.at - a.at);
+  const names = {}; const nm = async (uid) => { if (!uid) return ''; if (!(uid in names)) { const u = await user(uid); names[uid] = u ? u.name || '' : '' } return names[uid] };
+  const r2 = (n) => Math.round(n * 1e4) / 1e4;
+  const sum = { n: 0, appPi: 0, appKrw: 0, settledPi: 0, settledKrw: 0, waitPi: 0, waitN: 0, revPi: 0, revKrw: 0, directPi: 0, directKrw: 0, ptsN: 0, pts: 0, noRate: 0 };
+  const rows = [];
+  for (const o of os) {
+    const sellerName = await nm(o.seller), buyerName = await nm(o.buyer);
+    const official = !!o.wit || ADMINS.indexOf(String(sellerName).toLowerCase()) >= 0; // 위뜨 본사가 판 것
+    const rt = o.rate || (o.krw && o.pi ? o.krw / o.pi : 0), pi = Number(o.pi) || 0, krwVal = o.krwVal || (rt ? Math.round(pi * rt) : 0);
+    const st = o.settle || {}; let kind, rev = 0, settled = 0, sstat = '';
+    if (o.payBy === 'pts') { kind = '나눔 택배비(포인트)'; sum.ptsN++; sum.pts += o.pts || 0 }
+    else if (o.payTo === 'app') {
+      kind = o.nanum ? '나눔 택배비' : official ? '위뜨상품' : '세이프티';
+      sum.appPi += pi; sum.appKrw += krwVal;
+      if (o.nanum || official) { rev = pi; sstat = '정산 없음(위뜨 수익)' }
+      else if (st.status === 'done') { settled = Number(st.amount) || 0; rev = Math.max(0, pi - settled); sum.settledPi += settled; sum.settledKrw += st.krw || (rt ? Math.round(settled * rt) : 0); sstat = '정산 완료' }
+      else { sum.waitPi += pi; sum.waitN++; sstat = o.state === 'done' ? '정산 대기' : '구매 확정 전' }
+    } else {
+      kind = official ? '위뜨상품(지갑 송금)' : '이웃 직접 송금'; sstat = official ? '위뜨 지갑으로 받음' : '판매자 지갑으로 바로 감';
+      if (official) rev = pi; else { sum.directPi += pi; sum.directKrw += krwVal }
+    }
+    sum.revPi += rev; sum.revKrw += rt ? Math.round(rev * rt) : 0; sum.n++; if (pi && !rt) sum.noRate++;
+    rows.push({ id: o.id, at: o.at, doneAt: o.doneAt || 0, title: o.title, kind, method: o.method, nanum: !!o.nanum, buyer: buyerName, seller: sellerName, pi, pts: o.payBy === 'pts' ? o.pts || 0 : 0, rate: rt ? Math.round(rt * 100) / 100 : 0, krwVal, tx: o.tx || '', state: o.state, sstat, settled, settleAt: st.at || 0, settleTx: st.tx || '', settleNote: st.note || '', rev: r2(rev), revKrw: rt ? Math.round(rev * rt) : 0 });
+  }
+  ['appPi', 'settledPi', 'waitPi', 'revPi', 'directPi'].forEach(k => sum[k] = r2(sum[k]));
+  const rt = await rate();
+  return { ok: true, month, months, rows, sum, net: IS_TESTNET ? 'testnet' : 'mainnet', rate: { krw: rt.krw, src: rt.src, at: rt.at, chg: rt.chg } };
+};
 API.adminSettle = async (q, me) => {
   needAdmin(me); const o = await getJ(P + 'o:' + txt(q.oid, 20), null); if (!o || o.payTo !== 'app') throw { code: 404, msg: '정산할 주문이 아니에요.' };
-  o.settle = { status: 'done', amount: Number(q.amount) || 0, tx: txt(q.tx, 100), note: txt(q.note, 200), at: now() };
+  const amt = Math.round((Number(q.amount) || 0) * 1e7) / 1e7; if (!(amt >= 0) || amt > o.pi + 1e-7) throw { code: 400, msg: '정산 금액은 0 ~ ' + o.pi + 'π 사이로 적어 주세요.' };
+  const rt = (await rate()).krw || 0;
+  o.settle = { status: 'done', amount: amt, fee: Math.round((o.pi - amt) * 1e7) / 1e7, rate: rt, krw: Math.round(amt * rt), tx: txt(q.tx, 100), note: txt(q.note, 200), at: now() };
   await setJ(P + 'o:' + o.id, o); await redis(['ZREM', P + 'settle', o.id]); return { ok: true };
 };
 API.adminShip = async (q, me) => {
