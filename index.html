@@ -18,6 +18,7 @@ textarea{resize:vertical}
 a{color:inherit}
 .hide{display:none!important}
 .logo{font-family:'Nunito',sans-serif;font-weight:900;letter-spacing:-.04em}
+.pi100{display:inline-flex;align-items:center;gap:4px;padding:3px 9px 3px 3px;border-radius:99px;background:linear-gradient(90deg,#5B2C83,#8E5CD9);color:#fff;font-size:11.5px;font-weight:800;white-space:nowrap;line-height:1.2;vertical-align:middle}.pi100 i{font-style:normal;display:inline-flex;width:18px;height:18px;border-radius:99px;background:#FBB44A;color:#3b2200;align-items:center;justify-content:center;font-size:12px;font-weight:900}.pi100.lg{font-size:15px;padding:6px 14px 6px 6px;gap:7px}.pi100.lg i{width:26px;height:26px;font-size:16px}
 .btn{display:block;width:100%;border:0;border-radius:12px;padding:15px;font-size:16px;font-weight:800;background:#111;color:#fff;text-align:center;text-decoration:none}
 .btn.gray{background:#f2f2f2;color:#111}
 .btn.white{background:#fff;color:#111}
@@ -121,11 +122,12 @@ var TIMER=null,POLL=null,TESTNET=/testnet/.test(location.hostname);
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&S.view==='pay'&&S.payOpen&&S.arg&&S.payOpen===S.arg.id){var id=S.payOpen;S.payOpen=null;toast('입금을 확인하고 있어요…');setTimeout(function(){verify(id)},1500)}});
 function render(){clearInterval(TIMER);clearInterval(POLL);(V[S.view]||V.home)(S.arg)}
 var V={};
+var PI100='<span class="pi100"><i>π</i>100% Pi 결제</span>',PI100L='<span class="pi100 lg"><i>π</i>모든 결제 100% Pi</span>';
 
 // ===================== 로그인 · KYC =====================
 V.login=function(){
  $app.innerHTML='<div style="min-height:100vh;background:#111;color:#fff;display:flex;flex-direction:column;align-items:center;padding:0 28px 40px">'
- +'<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px"><img src="/logo.png" alt="with 위뜨창고" style="width:280px;height:280px"><p style="margin:0;font-size:16px;line-height:1.6;color:#cfcfcf;text-align:center">함께 맡기고, 사고팔고, 나누는<br>Pi 안심 창고 장터</p></div>'
+ +'<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px"><img src="/logo.png" alt="with 위뜨창고" style="width:280px;height:280px"><p style="margin:0;font-size:16px;line-height:1.6;color:#cfcfcf;text-align:center">함께 맡기고, 사고팔고, 나누는<br>Pi 안심 창고 장터</p><div style="margin-top:18px;padding:14px 22px;border-radius:18px;background:linear-gradient(135deg,#5B2C83,#8E5CD9);text-align:center;box-shadow:0 6px 20px rgba(142,92,217,.35)"><div style="display:flex;align-items:center;justify-content:center;gap:8px;font-size:21px;font-weight:900;color:#fff"><span style="display:inline-flex;width:30px;height:30px;border-radius:99px;background:#FBB44A;color:#3b2200;align-items:center;justify-content:center;font-size:18px">π</span>모든 결제 100% Pi</div><div style="font-size:13px;color:#E9DDFF;margin-top:6px;line-height:1.5">물건값부터 택배비까지<br>원화·카드 없이 모두 Pi로</div></div></div>'
  +'<div class="col" style="width:100%;max-width:420px"><div class="safe-note" style="background:#222;color:#e5e5e5">'+IC.shield('#7BD3A3')+'<span>'+NOSEED+'</span></div>'
  +'<button class="btn white" id="lg"><span style="display:inline-flex;width:26px;height:26px;border-radius:99px;background:#111;color:#fff;align-items:center;justify-content:center;margin-right:8px">π</span>Pi로 로그인</button>'
  +'<button class="btn" style="background:#222;color:#ddd;font-size:14px;padding:12px" onclick="S.view=\'home\';render()">로그인 없이 구경하기</button>'
@@ -164,7 +166,7 @@ function needKyc(){if(needLogin())return true;if(!S.me.kyc){toast('KYC 인증(�
 // ===================== 홈 =====================
 V.home=function(){
  var tagHQ='<b style="color:#1e7a4f">🏢 본사 책임</b> · ',tagNB='<b>🤝 이웃 거래</b> · ';var intro={wit:'위뜨창고 본사가 직접 파는 상품이에요. 본사 창고에서 바로 발송해요.',safe:'',shop:'사업자 확인을 마친 사장님들의 상품이에요. <b style="color:#1e7a4f">🛡️ 표시</b>는 본사 창고에서 검수·출고해요.',used:'이웃끼리 Pi로 사고팔아요. <b style="color:#1e7a4f">🛡️ 표시</b>는 본사가 검수해서 창고에서 바로 보내요.',free:'가까운 이웃에게 무료로 나눠요. 채팅으로 약속을 잡아요.'}[S.tab];intro=(S.tab==='wit'?tagHQ:tagNB)+intro;if(S.tab==='safe')S.safeOnly=false;
- $app.innerHTML='<div style="position:sticky;top:0;z-index:5;background:#fff">'+rateBar()+'<div class="between" style="padding:12px 16px 6px 20px"><span class="row" style="gap:8px"><img src="/logo-mark.png" alt="" style="width:36px;height:36px;border-radius:9px"><b style="font-size:21px">위뜨창고</b></span>'
+ $app.innerHTML='<div style="position:sticky;top:0;z-index:5;background:#fff">'+rateBar()+'<div class="between" style="padding:12px 16px 6px 20px"><span class="row" style="gap:8px"><img src="/logo-mark.png" alt="" style="width:36px;height:36px;border-radius:9px"><b style="font-size:21px">위뜨창고</b>'+PI100+'</span>'
  +'<span class="row" style="gap:0"><button class="ib" aria-label="검색" onclick="srch()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>'
  +(S.me?'':'<button class="btn sm" onclick="S.view=\'login\';render()">로그인</button>')+(S.me&&S.me.admin?'<a href="/admin" class="btn sm" style="background:#E8590C;margin-left:4px;text-decoration:none">👑 관리자</a>':'')+'</span></div>'
  +'<div id="sbar" class="row'+(S.q?'':' hide')+'" style="padding:4px 16px 10px"><input id="sq" value="'+esc(S.q)+'" placeholder="제목, 설명, 판매자, 동네로 찾기" onkeydown="if(event.key===\'Enter\')doSearch()"><button class="btn sm" style="flex-shrink:0;white-space:nowrap" onclick="doSearch()">찾기</button></div>'+'<div class="tabs">'+['wit','shop','used','free','safe'].map(function(c){return'<button class="'+(S.tab===c?'on':'')+(c==='safe'?' sf':'')+'" onclick="S.tab=\''+c+'\';S.safeOnly=false;render()">'+(c==='safe'?'🛡️ 세이프티':CATN[c])+'</button>'}).join('')+'</div>'
@@ -202,7 +204,7 @@ V.item=function(id){
  $app.innerHTML=topBar('')+'<div class="pad muted">불러오는 중…</div>';
  api('item',{id:id}).then(function(r){if(!r.ok){back();return}var it=r.item;S.cur=it;
   var ph=(it.photos||[]).length?'<div class="photos">'+it.photos.map(function(p){return'<img src="'+esc(p)+'" alt="">'}).join('')+'</div>':'<div style="height:240px;background:#ededed;display:flex;align-items:center;justify-content:center">'+IC.box+'</div>';
-  var chips=it.cat==='wit'?'<span class="badge b-wit" style="padding:6px 10px;font-size:13px">앱 안 Pi 결제 · 본사 창고 발송</span>':(it.methods||[]).map(function(m){return m==='direct'?'<span class="badge" style="background:#e3f4eb;color:#1e7a4f;padding:6px 10px;font-size:13px">직거래 · 안전</span>':m==='parcel'?'<span class="badge" style="background:#fff4e0;color:#a15c00;padding:6px 10px;font-size:13px">택배 · 주의</span>':'<span class="badge b-wit" style="padding:6px 10px;font-size:13px">위뜨세이프티 · 가장 안전</span>'}).join(' ');
+  var chips=PI100+' '+(it.cat==='wit'?'<span class="badge b-wit" style="padding:6px 10px;font-size:13px">앱 안 Pi 결제 · 본사 창고 발송</span>':(it.methods||[]).map(function(m){return m==='direct'?'<span class="badge" style="background:#e3f4eb;color:#1e7a4f;padding:6px 10px;font-size:13px">직거래 · 안전</span>':m==='parcel'?'<span class="badge" style="background:#fff4e0;color:#a15c00;padding:6px 10px;font-size:13px">택배 · 주의</span>':'<span class="badge b-wit" style="padding:6px 10px;font-size:13px">위뜨세이프티 · 가장 안전</span>'}).join(' '));
   var biz=it.biz?'<div class="soft s13" style="line-height:1.7"><b>판매자 정보 (사업자)</b><br>상호 '+esc(it.biz.name)+' · 대표 '+esc(it.biz.ceo)+'<br>사업자번호 '+esc(it.biz.bizNo)+' · 통신판매업 '+esc(it.biz.saleNo)+'<br>연락처 '+esc(it.biz.tel)+'<br>'+esc(it.biz.addr)+'</div>':'';
   var mine=it.mine, free=it.cat==='free';
   var price=free?'<div class="col" style="gap:0"><b style="font-size:20px">무료 나눔</b>'+(it.safe?'<span class="s13 muted">택배비 '+won((S.me&&S.me.shipKrw)||4000)+'만 내면 본사가 보내요</span>':'')+'</div>':it.mode==='krw'?'<div class="col" style="gap:0"><b style="font-size:20px" id="nowpi">'+(piOfKrw(it.price)?'약 '+piFmt(piOfKrw(it.price)):'π 계산 중…')+'</b><span class="s13 muted">'+won(it.price)+' 기준 · 결제할 때 시세로 확정</span><span style="font-size:11px;color:#a15c00">Pi 시세는 변동이 커요 · 구매 시점 시세로 계산</span></div>':'<div class="col" style="gap:0"><b style="font-size:20px">'+piFmt(it.price)+'</b><span class="small muted" id="nowpi">Pi 고정 가격</span></div>';
@@ -233,6 +235,7 @@ V.pay=function(a){
   $app.innerHTML=topBar('송금 안내')+'<div class="pad col">'
   +'<div class="col" style="gap:8px;padding:14px;border-radius:14px;background:#111;color:#fff"><div class="between"><span class="s13" style="color:#bdbdbd">'+(q.krw?won(q.krw)+' 기준 · ':'')+'지금 보낼 금액</span><b style="font-size:24px">'+piFmt(q.pi)+'</b></div>'
   +(q.krw?'<div style="height:6px;border-radius:99px;background:#333;overflow:hidden"><div id="bar" style="height:100%;background:#7BD3A3;width:100%"></div></div><span class="s13" id="tm" style="color:#e5e5e5"></span>':'<span class="s13" style="color:#e5e5e5">Pi 고정 가격이에요.</span>')+rateNote(q)+'</div>'
+  +'<div class="row" style="gap:8px;justify-content:center">'+PI100+'<span class="s13 muted">원화·카드 결제 없음</span></div>'
   +'<div class="card col" style="gap:8px"><span class="small muted">판매자 Pi 지갑 주소 ('+MN[q.method]+')</span><span class="mono" style="font-size:13px">'+esc(q.wallet)+'</span><div class="row"><button class="btn sm gray" onclick="copyTxt(\''+esc(q.wallet)+'\')">주소 복사</button><button class="btn sm gray" onclick="copyTxt(\''+esc(String(q.pi))+'\')">금액 복사</button></div></div>'
   +'<div class="warn">'+IC.warn+'<span>'+how+' 주소가 한 글자만 틀려도 되찾을 수 없어요. 위뜨창고는 Pi를 맡거나 대신 보내지 않아요.</span></div>'
   +'<div class="safe-note">'+IC.shield()+'<span>송금은 내 Pi 지갑 앱에서 직접 해요. '+NOSEED+'</span></div>'
@@ -580,7 +583,7 @@ V.guide=function(a){a=a||{};
 
 // ===================== 시작 =====================
 (function(){try{if(window.Pi)Pi.init({version:'2.0'})}catch(e){}var tok=null;try{tok=localStorage.getItem('wc_tok')}catch(e){}
- if(tok){S.token=tok;$app.innerHTML='<div class="pad muted" style="text-align:center;padding-top:40vh">위뜨창고 여는 중…</div>';
+ if(tok){S.token=tok;$app.innerHTML='<div class="pad" style="text-align:center;padding-top:36vh;display:flex;flex-direction:column;align-items:center;gap:14px"><img src="/logo-mark.png" alt="" style="width:64px;height:64px;border-radius:16px">'+PI100L+'<span class="muted">위뜨창고 여는 중…</span></div>';
   fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tok,wallet:localStorage.getItem('wc_wallet')||'',ref:refGet()})}).then(function(r){return r.json()}).then(function(r){
    if(r&&r.ok){S.me=r;refDone(r);var p=pendGet();if(r.kyc&&p){S.view='paycheck';S.arg=p}else{S.view=location.hash==='#my'?'my':'home'}render()}else{try{localStorage.removeItem('wc_tok')}catch(e){}S.token='';render();if(window.Pi)setTimeout(login,300)}}).catch(function(){S.token='';render()});return}
  render();try{if(localStorage.getItem('wc_auto')&&window.Pi)setTimeout(login,300)}catch(e){}})();
